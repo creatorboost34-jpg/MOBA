@@ -1,5 +1,5 @@
 // ============================================================================
-// map.js — Arène de Convergence 3D (FRACTURE 5v5)
+// map.js — V5 : Décors 3D HD, Sol pavé, Arbres, Cristaux, Tourelles & Particules
 // ============================================================================
 const MAP_HALF = 60;
 
@@ -51,73 +51,269 @@ function initStructuresData() {
 }
 initStructuresData();
 
+function createDetailedGroundTexture() {
+  const size = 2048;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+
+  // 1. Fond prairie / jungle avec transition Solis -> Forêt -> Abîme
+  const grad = ctx.createLinearGradient(0, size, size, 0);
+  grad.addColorStop(0, '#1c3b36');
+  grad.addColorStop(0.35, '#193524');
+  grad.addColorStop(0.65, '#1b2c26');
+  grad.addColorStop(1, '#2a183b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Texture organique (touffes d'herbe / relief au sol)
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 3 + Math.random() * 14;
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.055)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 2. Fleuve d'Éther (Lit profond + rives lumineuses)
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#0c2738';
+  ctx.lineWidth = 175;
+  ctx.beginPath(); ctx.moveTo(120, 120); ctx.lineTo(size - 120, size - 120); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+  ctx.lineWidth = 138;
+  ctx.beginPath(); ctx.moveTo(120, 120); ctx.lineTo(size - 120, size - 120); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.28)';
+  ctx.lineWidth = 60;
+  ctx.beginPath(); ctx.moveTo(120, 120); ctx.lineTo(size - 120, size - 120); ctx.stroke();
+  ctx.restore();
+
+  // 3. Les 3 Voies pavées avec bordures en pierre
+  function drawRoad(points) {
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Bordure sombre
+    ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 176;
+    ctx.beginPath(); points.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+    // Bordure pierre claire
+    ctx.strokeStyle = '#475569'; ctx.lineWidth = 156;
+    ctx.beginPath(); points.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+    // Pavés centraux
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 136;
+    ctx.beginPath(); points.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+    // Ligne runique subtile au milieu
+    ctx.strokeStyle = 'rgba(245, 197, 66, 0.16)'; ctx.lineWidth = 6; ctx.setLineDash([28, 22]);
+    ctx.beginPath(); points.forEach((p, i) => i === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1])); ctx.stroke();
+    ctx.restore();
+  }
+
+  drawRoad([[200, size - 200], [200, 200], [size - 200, 200]]);
+  drawRoad([[240, size - 240], [size - 240, 240]]);
+  drawRoad([[200, size - 200], [size - 200, size - 200], [size - 200, 200]]);
+
+  // 4. Médaillons de bases (Solis Or/Bleu & Abîme Violet/Pourpre)
+  function drawBaseMedallion(cx, cy, c1, c2) {
+    const g = ctx.createRadialGradient(cx, cy, 40, cx, cy, 340);
+    g.addColorStop(0, c1);
+    g.addColorStop(0.65, c2);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 340, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = c1; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(cx, cy, 210, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(cx, cy, 250, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  drawBaseMedallion(240, size - 240, 'rgba(56, 189, 248, 0.42)', 'rgba(245, 197, 66, 0.14)');
+  drawBaseMedallion(size - 240, 240, 'rgba(168, 85, 247, 0.45)', 'rgba(244, 63, 94, 0.16)');
+
+  // 5. Arène centrale (Artère d'Éther)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(size / 2, size / 2, 130, 0, Math.PI * 2); ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function build3DArena(scene) {
   const group = new THREE.Group();
-  const texCanvas = document.createElement('canvas');
-  texCanvas.width = 1024; texCanvas.height = 1024;
-  const tctx = texCanvas.getContext('2d');
+  const crystalMeshes = [];
+  const swayMeshes = [];
 
-  const grad = tctx.createLinearGradient(0, 1024, 1024, 0);
-  grad.addColorStop(0, '#162b3a'); grad.addColorStop(0.5, '#13261e'); grad.addColorStop(1, '#251538');
-  tctx.fillStyle = grad; tctx.fillRect(0, 0, 1024, 1024);
-
-  tctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
-  tctx.lineWidth = 72; tctx.lineCap = 'round';
-  tctx.beginPath(); tctx.moveTo(80, 80); tctx.lineTo(944, 944); tctx.stroke();
-
-  tctx.strokeStyle = '#334155'; tctx.lineWidth = 78; tctx.lineCap = 'round'; tctx.lineJoin = 'round';
-  tctx.beginPath();
-  tctx.moveTo(100, 924); tctx.lineTo(100, 100); tctx.lineTo(924, 100);
-  tctx.moveTo(120, 904); tctx.lineTo(904, 120);
-  tctx.moveTo(100, 924); tctx.lineTo(924, 924); tctx.lineTo(924, 100);
-  tctx.stroke();
-
+  // 1. Sol HD
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(MAP_HALF * 2, MAP_HALF * 2),
-    new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(texCanvas), roughness: 0.88 })
+    new THREE.MeshStandardMaterial({ map: createDetailedGroundTexture(), roughness: 0.85, metalness: 0.08 })
   );
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
   group.add(ground);
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, flatShading: true });
+  // 2. Murs de Jungle sculptés (Falaises + Arbres stylisés + Cristaux d'Éther)
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x263244, roughness: 0.9, flatShading: true });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x452b1e, roughness: 0.95 });
+  const leafSolisMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8, flatShading: true });
+  const leafAbyssMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.8, flatShading: true });
+
   for (const w of MapData.walls) {
-    const mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(w.r, 1), wallMat);
-    mesh.position.set(w.x, w.r * 0.42, w.z); mesh.scale.set(1, 0.65, 1); mesh.castShadow = true;
-    group.add(mesh);
+    const isAbyssSide = (w.x - w.z) > 0;
+    const cliffGroup = new THREE.Group();
+
+    // Rocher principal
+    const mainRock = new THREE.Mesh(new THREE.DodecahedronGeometry(w.r, 1), rockMat);
+    mainRock.position.y = w.r * 0.38;
+    mainRock.scale.set(1.0, 0.62, 1.0);
+    mainRock.castShadow = true; mainRock.receiveShadow = true;
+    cliffGroup.add(mainRock);
+
+    // Rocher secondaire décalé
+    const subRock = new THREE.Mesh(new THREE.DodecahedronGeometry(w.r * 0.65, 0), rockMat);
+    subRock.position.set(w.r * 0.35, w.r * 0.25, -w.r * 0.25);
+    subRock.castShadow = true;
+    cliffGroup.add(subRock);
+
+    // Cristal d'Éther encastré qui brille
+    const cryColor = isAbyssSide ? 0xc084fc : 0x38bdf8;
+    const cry = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.95, 0),
+      new THREE.MeshStandardMaterial({ color: cryColor, emissive: cryColor, emissiveIntensity: 0.65, roughness: 0.2 })
+    );
+    cry.position.set(-w.r * 0.3, w.r * 0.72, w.r * 0.25);
+    cry.scale.set(0.7, 1.6, 0.7);
+    cliffGroup.add(cry);
+
+    // 2 arbres stylisés posés sur la falaise
+    for (let t = 0; t < 2; t++) {
+      const ang = t * 2.8 + w.x;
+      const tx = Math.cos(ang) * (w.r * 0.42);
+      const tz = Math.sin(ang) * (w.r * 0.42);
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.35, 1.8, 6), trunkMat);
+      trunk.position.y = 0.9;
+      tree.add(trunk);
+
+      const foliageMat = isAbyssSide ? leafAbyssMat : leafSolisMat;
+      const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.4, 7), foliageMat);
+      c1.position.y = 2.4; c1.castShadow = true; tree.add(c1);
+      const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.9, 7), foliageMat);
+      c2.position.y = 3.6; c2.castShadow = true; tree.add(c2);
+
+      tree.position.set(tx, w.r * 0.48, tz);
+      cliffGroup.add(tree);
+      swayMeshes.push({ mesh: tree, phase: w.x + t });
+    }
+
+    cliffGroup.position.set(w.x, 0, w.z);
+    group.add(cliffGroup);
   }
 
-  const brushMat = new THREE.MeshStandardMaterial({ color: 0x10b981, transparent: true, opacity: 0.55 });
+  // 3. Brumes Sauvages (Buissons 3D en touffes organiques animées)
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x064e3b, emissiveIntensity: 0.25, transparent: true, opacity: 0.82, flatShading: true });
   for (const b of MapData.brushes) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(b.w, 1.6, b.d), brushMat);
-    mesh.position.set(b.x, 0.8, b.z);
-    group.add(mesh);
+    const bGroup = new THREE.Group();
+    const count = Math.max(5, Math.floor((b.w * b.d) / 4));
+    for (let i = 0; i < count; i++) {
+      const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9 + Math.random() * 0.45, 0), bushMat);
+      tuft.position.set((Math.random() - 0.5) * (b.w - 1), 0.75 + Math.random() * 0.35, (Math.random() - 0.5) * (b.d - 1));
+      tuft.scale.set(1, 1.15, 1);
+      bGroup.add(tuft);
+      swayMeshes.push({ mesh: tuft, phase: i + b.x });
+    }
+    bGroup.position.set(b.x, 0, b.z);
+    group.add(bGroup);
   }
 
-  const crystalMeshes = [];
+  // 4. Structures 3D détaillées (Tourelles & Noyaux d'Ancre avec anneaux rotatifs)
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.75 });
+
   for (const st of MapData.structures) {
     const stGroup = new THREE.Group();
     const isSolis = st.faction === 'solis';
     const baseColor = isSolis ? 0x38bdf8 : 0xa855f7;
     const accentColor = isSolis ? 0xf5c542 : 0xf43f5e;
+    const trimMat = new THREE.MeshStandardMaterial({ color: accentColor, metalness: 0.8, roughness: 0.25 });
 
     if (st.type === 'nexus') {
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.2, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6 }));
-      ped.position.y = 0.6; stGroup.add(ped);
-      const cry = new THREE.Mesh(new THREE.OctahedronGeometry(2.4, 0), new THREE.MeshStandardMaterial({ color: baseColor, emissive: baseColor, emissiveIntensity: 0.55 }));
-      cry.position.y = 4.2; stGroup.add(cry); crystalMeshes.push(cry);
+      // Socle à étages
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.8, 0.8, 8), darkMetalMat);
+      p1.position.y = 0.4; stGroup.add(p1);
+      const p2 = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.6, 0.8, 8), trimMat);
+      p2.position.y = 1.1; stGroup.add(p2);
+
+      // Cristal principal
+      const cry = new THREE.Mesh(
+        new THREE.OctahedronGeometry(2.3, 0),
+        new THREE.MeshStandardMaterial({ color: baseColor, emissive: baseColor, emissiveIntensity: 0.8, roughness: 0.15 })
+      );
+      cry.position.y = 4.6; cry.scale.set(0.85, 1.35, 0.85);
+      stGroup.add(cry);
+      crystalMeshes.push(cry);
+
+      // Anneau orbital doré/pourpre
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(3.1, 0.16, 8, 28), trimMat);
+      halo.position.y = 4.6; halo.rotation.x = Math.PI / 3;
+      stGroup.add(halo);
+      crystalMeshes.push(halo);
     } else {
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.8, 5.2, 6), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }));
-      tower.position.y = 2.6; tower.castShadow = true; stGroup.add(tower);
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(1.0, 0), new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.7 }));
-      orb.position.y = 6.2; stGroup.add(orb); crystalMeshes.push(orb);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(st.range - 0.16, st.range, 48), new THREE.MeshBasicMaterial({ color: isSolis ? 0x38bdf8 : 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: isSolis ? 0.12 : 0.22 }));
-      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; stGroup.add(ring);
+      // Base de tourelle octogonale
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 2.4, 1.1, 8), darkMetalMat);
+      base.position.y = 0.55; base.castShadow = true; stGroup.add(base);
+
+      // Pilier central
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.55, 4.4, 6), stoneMat);
+      shaft.position.y = 3.1; shaft.castShadow = true; stGroup.add(shaft);
+
+      // Couronne supérieure
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.1, 0.8, 6), trimMat);
+      crown.position.y = 5.4; stGroup.add(crown);
+
+      // Cristal énergétique flottant
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(1.05, 0),
+        new THREE.MeshStandardMaterial({ color: baseColor, emissive: baseColor, emissiveIntensity: 0.9, roughness: 0.1 })
+      );
+      orb.position.y = 6.9; stGroup.add(orb);
+      crystalMeshes.push(orb);
+
+      // Cercle de portée tactique
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(st.range - 0.18, st.range, 56),
+        new THREE.MeshBasicMaterial({ color: isSolis ? 0x38bdf8 : 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: isSolis ? 0.12 : 0.24 })
+      );
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08;
+      stGroup.add(ring);
     }
+
     stGroup.position.set(st.x, 0, st.z);
     group.add(stGroup);
     st.mesh = stGroup;
   }
 
+  // 5. Poussières d'Éther ambiantes flottantes
+  const dustGeo = new THREE.BufferGeometry();
+  const dustCount = 180;
+  const positions = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * MAP_HALF * 2;
+    positions[i * 3 + 1] = 1.0 + Math.random() * 8;
+    positions[i * 3 + 2] = (Math.random() - 0.5) * MAP_HALF * 2;
+  }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const dustPoints = new THREE.Points(
+    dustGeo,
+    new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.45, transparent: true, opacity: 0.55 })
+  );
+  group.add(dustPoints);
+
   scene.add(group);
-  return { group, crystalMeshes };
+  return { group, crystalMeshes, swayMeshes, dustPoints };
 }

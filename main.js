@@ -1,26 +1,40 @@
 // ============================================================================
-// main.js — FRACTURE V4 : Draft Champion + Vrai 5v5 + KDA + Séries d'éliminations
+// main.js — FRACTURE V5 : Rendu Cinématique, Animations Complètes & Particules
 // ============================================================================
 
 const container = document.getElementById('canvas-container');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x070a12);
-scene.fog = new THREE.Fog(0x070a12, 55, 130);
+scene.background = new THREE.Color(0x070b14);
+scene.fog = new THREE.FogExp2(0x070b14, 0.0085);
 
-const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 220);
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 240);
 const CAM_OFFSET = new THREE.Vector3(0, 26, 20);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 container.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0xdbeafe, 0.82));
-const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
-dirLight.position.set(-30, 55, 35);
+// Éclairage cinématique (Ciel / Sol + Soleil + Lumières de bases)
+scene.add(new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 0.85));
+const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.15);
+dirLight.position.set(-35, 60, 40);
 dirLight.castShadow = true;
+dirLight.shadow.mapSize.width = 1024;
+dirLight.shadow.mapSize.height = 1024;
 scene.add(dirLight);
+
+const solisLight = new THREE.PointLight(0x38bdf8, 1.8, 35);
+solisLight.position.set(-46, 8, 46);
+scene.add(solisLight);
+
+const abyssLight = new THREE.PointLight(0xa855f7, 1.8, 35);
+abyssLight.position.set(46, 8, -46);
+scene.add(abyssLight);
 
 const arena = build3DArena(scene);
 initJungleMobs(scene);
@@ -33,23 +47,15 @@ for (const st of MapData.structures) {
 // ÉTAT DU JOUEUR & SÉLECTION DE CHAMPION
 // ============================================================================
 let selectedChampId = 'aeryn';
-let gameStarted = false;
-let gameEnded = false;
-let teamKillsSolis = 0;
-let teamKillsAbyss = 0;
-let firstBloodDone = false;
+let gameStarted = false, gameEnded = false;
+let teamKillsSolis = 0, teamKillsAbyss = 0, firstBloodDone = false;
 
-let heroGroup = null;
-let heroBodyMesh = null;
-let rangeRing = null;
+let heroGroup = null, heroBodyMesh = null, heroParts = null, rangeRing = null;
 
 const hero = {
-  isPlayer: true,
-  champId: 'aeryn',
-  name: 'Aeryn',
-  faction: 'solis',
+  isPlayer: true, champId: 'aeryn', name: 'Aeryn', faction: 'solis',
   x: -40, z: 40, rotY: Math.PI * 0.75, radius: 1.0,
-  speed: 13.2, atkRange: 13.0, atkDmg: 68, atkInterval: 0.42, atkCd: 0,
+  speed: 13.2, atkRange: 13.0, atkDmg: 68, atkInterval: 0.42, atkCd: 0, atkAnim: 0,
   lifesteal: 0, critChance: 0.1,
   hp: 620, maxHp: 620, mp: 400, maxMp: 400,
   lvl: 1, xp: 0, xpNext: 100, gold: 0,
@@ -60,28 +66,24 @@ const hero = {
 
 function setupPlayerChampion(champId) {
   const cfg = CHAMPIONS[champId];
-  hero.champId = champId;
-  hero.name = cfg.name;
+  hero.champId = champId; hero.name = cfg.name;
   hero.hp = cfg.hp; hero.maxHp = cfg.hp;
   hero.speed = cfg.speed; hero.atkRange = cfg.atkRange;
   hero.atkDmg = cfg.atkDmg; hero.atkInterval = cfg.atkInterval;
 
   if (heroGroup) scene.remove(heroGroup);
   const built = buildChampionMesh(champId, 'solis');
-  heroGroup = built.group;
-  heroBodyMesh = built.body;
+  heroGroup = built.group; heroBodyMesh = built.body; heroParts = built.parts;
 
   rangeRing = new THREE.Mesh(
-    new THREE.RingGeometry(cfg.atkRange - 0.2, cfg.atkRange, 48),
-    new THREE.MeshBasicMaterial({ color: cfg.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.16 })
+    new THREE.RingGeometry(cfg.atkRange - 0.2, cfg.atkRange, 56),
+    new THREE.MeshBasicMaterial({ color: cfg.accent, side: THREE.DoubleSide, transparent: true, opacity: 0.18 })
   );
-  rangeRing.rotation.x = -Math.PI / 2;
-  rangeRing.position.y = 0.05;
+  rangeRing.rotation.x = -Math.PI / 2; rangeRing.position.y = 0.05;
   heroGroup.add(rangeRing);
   heroGroup.position.set(hero.x, 0, hero.z);
   scene.add(heroGroup);
 
-  // Mise à jour HUD icônes & nom
   document.getElementById('hero-name-hud').textContent = cfg.name.toUpperCase();
   document.getElementById('icon-atk').textContent = cfg.icons.atk;
   document.getElementById('icon-s1').textContent = cfg.icons.s1;
@@ -91,7 +93,6 @@ function setupPlayerChampion(champId) {
   shopAPI.refreshShopUI();
 }
 
-// Draft Cards
 document.querySelectorAll('.champ-card').forEach(card => {
   card.addEventListener('click', () => {
     document.querySelectorAll('.champ-card').forEach(c => c.classList.remove('selected'));
@@ -109,11 +110,10 @@ document.getElementById('btn-play-fullscreen').addEventListener('click', () => {
   showBanner('⚔️ BIENVENUE DANS L\'ARÈNE DE CONVERGENCE 5v5 !');
 });
 
-// Indicateurs Drag-to-Aim 3D
-const aimLineMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 18), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42, side: THREE.DoubleSide }));
+const aimLineMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 18), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
 aimLineMesh.rotation.x = -Math.PI / 2; aimLineMesh.visible = false; scene.add(aimLineMesh);
 
-const aimCircleMesh = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, side: THREE.DoubleSide }));
+const aimCircleMesh = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
 aimCircleMesh.rotation.x = -Math.PI / 2; aimCircleMesh.visible = false; scene.add(aimCircleMesh);
 
 const shopAPI = initShop(hero, item => showBanner(`OBJET ACHETÉ : ${item.icon} ${item.name.toUpperCase()}`));
@@ -122,63 +122,34 @@ setupPlayerChampion('aeryn');
 // KDA Modal
 const kdaModal = document.getElementById('kda-modal');
 function refreshKDA() {
-  const solisList = document.getElementById('kda-solis-list');
-  const abyssList = document.getElementById('kda-abyss-list');
   const allSolis = [hero, ...Bots.filter(b => b.faction === 'solis')];
   const allAbyss = Bots.filter(b => b.faction === 'abyss');
-  solisList.innerHTML = allSolis.map(u => `<div class="kda-row ${u.isPlayer ? 'is-player' : ''}"><span>${u.name}</span><strong>${u.kills} / ${u.deaths}</strong></div>`).join('');
-  abyssList.innerHTML = allAbyss.map(u => `<div class="kda-row"><span>${u.name}</span><strong>${u.kills} / ${u.deaths}</strong></div>`).join('');
+  document.getElementById('kda-solis-list').innerHTML = allSolis.map(u => `<div class="kda-row ${u.isPlayer ? 'is-player' : ''}"><span>${u.name}</span><strong>${u.kills} / ${u.deaths}</strong></div>`).join('');
+  document.getElementById('kda-abyss-list').innerHTML = allAbyss.map(u => `<div class="kda-row"><span>${u.name}</span><strong>${u.kills} / ${u.deaths}</strong></div>`).join('');
 }
 document.getElementById('btn-kda-open').addEventListener('click', () => { refreshKDA(); kdaModal.classList.remove('hidden'); });
 document.getElementById('btn-kda-close').addEventListener('click', () => kdaModal.classList.add('hidden'));
 
-// VFX
 const vfxList = [];
 function spawnRingVFX(x, z, maxRadius, color, duration) {
-  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.85, 28), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.85, 32), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 }));
   mesh.rotation.x = -Math.PI / 2; mesh.position.set(x, 0.14, z); scene.add(mesh);
   vfxList.push({ mesh, age: 0, duration, maxRadius });
 }
 
 // ============================================================================
-// CIBLAGE & COMPÉTENCES UNIQUES PAR CHAMPION
+// CIBLAGE & COMPÉTENCES
 // ============================================================================
 function findNearestEnemyFor(fromX, fromZ, faction, maxRange) {
   let best = null, bestDist = maxRange;
-  // Champions ennemis
   if (faction === 'abyss' && hero.alive && !hero.inBrush) {
     const d = Math.hypot(hero.x - fromX, hero.z - fromZ);
     if (d < bestDist) { bestDist = d; best = hero; }
   }
-  for (const b of Bots) {
-    if (b.alive && b.faction !== faction) {
-      const d = Math.hypot(b.x - fromX, b.z - fromZ);
-      if (d < bestDist) { bestDist = d; best = b; }
-    }
-  }
-  // Sbires ennemis
-  for (const m of Minions) {
-    if (m.alive && m.faction !== faction) {
-      const d = Math.hypot(m.x - fromX, m.z - fromZ);
-      if (d < bestDist) { bestDist = d; best = m; }
-    }
-  }
-  // Jungle (pour le joueur)
-  if (faction === 'solis') {
-    for (const j of JungleMobs) {
-      if (j.alive) {
-        const d = Math.hypot(j.x - fromX, j.z - fromZ);
-        if (d < bestDist) { bestDist = d; best = j; }
-      }
-    }
-  }
-  // Structures ennemies
-  for (const st of MapData.structures) {
-    if (st.alive && st.faction !== faction) {
-      const d = Math.hypot(st.x - fromX, st.z - fromZ);
-      if (d < bestDist + st.r) { bestDist = d; best = st; }
-    }
-  }
+  for (const b of Bots) if (b.alive && b.faction !== faction) { const d = Math.hypot(b.x - fromX, b.z - fromZ); if (d < bestDist) { bestDist = d; best = b; } }
+  for (const m of Minions) if (m.alive && m.faction !== faction) { const d = Math.hypot(m.x - fromX, m.z - fromZ); if (d < bestDist) { bestDist = d; best = m; } }
+  if (faction === 'solis') for (const j of JungleMobs) if (j.alive) { const d = Math.hypot(j.x - fromX, j.z - fromZ); if (d < bestDist) { bestDist = d; best = j; } }
+  for (const st of MapData.structures) if (st.alive && st.faction !== faction) { const d = Math.hypot(st.x - fromX, st.z - fromZ); if (d < bestDist + st.r) { bestDist = d; best = st; } }
   return best;
 }
 
@@ -199,9 +170,7 @@ function getAimDirection(range, customAim) {
 function dealAoEDamage(cx, cz, radius, dmg, faction, owner) {
   for (const b of Bots) if (b.alive && b.faction !== faction && Math.hypot(b.x - cx, b.z - cz) <= radius) applyDamageToEntity(b, dmg, faction, owner);
   for (const m of Minions) if (m.alive && m.faction !== faction && Math.hypot(m.x - cx, m.z - cz) <= radius) applyDamageToEntity(m, dmg, faction, owner);
-  if (faction === 'solis') {
-    for (const j of JungleMobs) if (j.alive && Math.hypot(j.x - cx, j.z - cz) <= radius) applyDamageToEntity(j, dmg, faction, owner);
-  }
+  if (faction === 'solis') for (const j of JungleMobs) if (j.alive && Math.hypot(j.x - cx, j.z - cz) <= radius) applyDamageToEntity(j, dmg, faction, owner);
 }
 
 const cooldowns = { s1: 0, s2: 0, s3: 0, recall: 0, regen: 0, flicker: 0 };
@@ -224,7 +193,7 @@ function updateCooldowns(dt) {
 initControls({
   onAttack: () => {
     if (!gameStarted || hero.atkCd > 0) return;
-    hero.recallTimer = 0; hero.atkCd = hero.atkInterval;
+    hero.recallTimer = 0; hero.atkCd = hero.atkInterval; hero.atkAnim = 0.28;
     const aim = getAimDirection(hero.atkRange, null);
     const isCrit = Math.random() < hero.critChance;
     const dmg = isCrit ? hero.atkDmg * 1.65 : hero.atkDmg;
@@ -238,26 +207,28 @@ initControls({
   },
   onSkill1: customAim => {
     if (!gameStarted || cooldowns.s1 > 0) return;
-    hero.recallTimer = 0;
-    const cfg = CHAMPIONS[hero.champId];
-    const aim = getAimDirection(18, customAim);
+    hero.recallTimer = 0; hero.atkAnim = 0.35;
+    const cfg = CHAMPIONS[hero.champId], aim = getAimDirection(18, customAim);
     SoundFX.skill1();
     if (hero.champId === 'aeryn') {
       spawnProjectile(scene, { x: hero.x + aim.dx, z: hero.z + aim.dz, vx: aim.dx * 48, vz: aim.dz * 48, faction: 'solis', owner: hero, dmg: hero.atkDmg * 2.2, isArrow: true, pierce: true, color: 0x22d3ee, radius: 1.2, life: 0.75 });
+      spawnBurstParticles(scene, hero.x, 1.5, hero.z, 0x22d3ee, 6, 5);
     } else if (hero.champId === 'vaelen') {
       hero.x += aim.dx * 7.5; hero.z += aim.dz * 7.5;
-      spawnRingVFX(hero.x, hero.z, 4.5, 0x38bdf8, 0.35);
+      spawnRingVFX(hero.x, hero.z, 4.8, 0x38bdf8, 0.35);
+      spawnBurstParticles(scene, hero.x, 1.0, hero.z, 0xf5c542, 10, 7);
       dealAoEDamage(hero.x, hero.z, 4.8, hero.atkDmg * 1.8, 'solis', hero);
     } else {
       hero.x += aim.dx * 9.0; hero.z += aim.dz * 9.0;
-      spawnRingVFX(hero.x, hero.z, 4.0, 0xe879f9, 0.3);
+      spawnRingVFX(hero.x, hero.z, 4.2, 0xe879f9, 0.3);
+      spawnBurstParticles(scene, hero.x, 1.2, hero.z, 0xe879f9, 10, 8);
       dealAoEDamage(hero.x, hero.z, 4.5, hero.atkDmg * 2.1, 'solis', hero);
     }
     triggerCooldown('s1', cfg.cds.s1, 'btn-s1');
   },
   onSkill2: customAim => {
     if (!gameStarted || cooldowns.s2 > 0) return;
-    hero.recallTimer = 0;
+    hero.recallTimer = 0; hero.atkAnim = 0.35;
     const cfg = CHAMPIONS[hero.champId];
     SoundFX.skill2();
     if (hero.champId === 'aeryn') {
@@ -266,18 +237,19 @@ initControls({
       spawnArrowRain(scene, aim.target ? aim.target.x : hero.x + aim.dx * dist, aim.target ? aim.target.z : hero.z + aim.dz * dist, 'solis', Math.round(hero.atkDmg * 0.72), hero);
     } else if (hero.champId === 'vaelen') {
       spawnRingVFX(hero.x, hero.z, 6.5, 0xf5c542, 0.45);
+      spawnBurstParticles(scene, hero.x, 1.2, hero.z, 0xf5c542, 14, 9);
       dealAoEDamage(hero.x, hero.z, 6.5, hero.atkDmg * 1.9, 'solis', hero);
     } else {
       spawnRingVFX(hero.x, hero.z, 5.8, 0xa855f7, 0.38);
+      spawnBurstParticles(scene, hero.x, 1.2, hero.z, 0xa855f7, 14, 9);
       dealAoEDamage(hero.x, hero.z, 5.8, hero.atkDmg * 2.3, 'solis', hero);
     }
     triggerCooldown('s2', cfg.cds.s2, 'btn-s2');
   },
   onSkill3: customAim => {
     if (!gameStarted || cooldowns.s3 > 0) return;
-    hero.recallTimer = 0;
-    const cfg = CHAMPIONS[hero.champId];
-    const aim = getAimDirection(18, customAim);
+    hero.recallTimer = 0; hero.atkAnim = 0.45;
+    const cfg = CHAMPIONS[hero.champId], aim = getAimDirection(18, customAim);
     SoundFX.ulti();
     if (hero.champId === 'aeryn') {
       const baseAngle = Math.atan2(aim.dx, aim.dz);
@@ -286,20 +258,23 @@ initControls({
         spawnProjectile(scene, { x: hero.x, z: hero.z, vx: Math.sin(a) * 42, vz: Math.cos(a) * 42, faction: 'solis', owner: hero, dmg: hero.atkDmg * 1.85, isArrow: true, pierce: true, color: 0xf5c542, radius: 1.1, life: 0.7 });
       }
       hero.x -= aim.dx * 3.5; hero.z -= aim.dz * 3.5;
+      spawnBurstParticles(scene, hero.x, 1.5, hero.z, 0xf5c542, 16, 10);
     } else if (hero.champId === 'vaelen') {
       hero.hp = Math.min(hero.maxHp, hero.hp + 340);
       spawnRingVFX(hero.x, hero.z, 9.5, 0xf59e0b, 0.65);
+      spawnBurstParticles(scene, hero.x, 1.5, hero.z, 0xf59e0b, 20, 12);
       dealAoEDamage(hero.x, hero.z, 9.5, hero.atkDmg * 2.8, 'solis', hero);
     } else {
       hero.x += aim.dx * 11; hero.z += aim.dz * 11;
       spawnRingVFX(hero.x, hero.z, 7.5, 0xf43f5e, 0.5);
+      spawnBurstParticles(scene, hero.x, 1.5, hero.z, 0xf43f5e, 20, 12);
       dealAoEDamage(hero.x, hero.z, 7.5, hero.atkDmg * 3.2, 'solis', hero);
     }
     triggerCooldown('s3', cfg.cds.s3, 'btn-s3');
   },
   onRecall: () => { if (gameStarted && cooldowns.recall <= 0) { hero.recallTimer = 3.0; spawnRingVFX(hero.x, hero.z, 3.0, 0x22d3ee, 0.7); } },
-  onRegen: () => { if (gameStarted && cooldowns.regen <= 0) { hero.hp = Math.min(hero.maxHp, hero.hp + 260); spawnRingVFX(hero.x, hero.z, 2.8, 0x4ade80, 0.45); triggerCooldown('regen', 15, 'btn-regen'); } },
-  onFlicker: () => { if (gameStarted && cooldowns.flicker <= 0) { hero.recallTimer = 0; hero.x += Math.sin(hero.rotY) * 9.5; hero.z += Math.cos(hero.rotY) * 9.5; spawnRingVFX(hero.x, hero.z, 3.0, 0xfef08a, 0.3); triggerCooldown('flicker', 20, 'btn-flicker'); } }
+  onRegen: () => { if (gameStarted && cooldowns.regen <= 0) { hero.hp = Math.min(hero.maxHp, hero.hp + 260); spawnRingVFX(hero.x, hero.z, 2.8, 0x4ade80, 0.45); spawnBurstParticles(scene, hero.x, 1.2, hero.z, 0x4ade80, 10, 6); triggerCooldown('regen', 15, 'btn-regen'); } },
+  onFlicker: () => { if (gameStarted && cooldowns.flicker <= 0) { hero.recallTimer = 0; spawnBurstParticles(scene, hero.x, 1.2, hero.z, 0xfef08a, 10, 8); hero.x += Math.sin(hero.rotY) * 9.5; hero.z += Math.cos(hero.rotY) * 9.5; spawnRingVFX(hero.x, hero.z, 3.0, 0xfef08a, 0.3); triggerCooldown('flicker', 20, 'btn-flicker'); } }
 });
 
 // ============================================================================
@@ -313,6 +288,7 @@ function grantReward(gold, xp) {
     document.getElementById('hero-lvl').textContent = `Niv. ${hero.lvl}`;
     SoundFX.levelUp();
     spawnRingVFX(hero.x, hero.z, 4.5, 0xf5c542, 0.6);
+    spawnBurstParticles(scene, hero.x, 1.5, hero.z, 0xf5c542, 16, 8);
     spawnFloatingText(hero.x, 3.2, hero.z, `NIVEAU ${hero.lvl} !`, '#fde047', camera);
   }
   shopAPI.refreshShopUI();
@@ -321,6 +297,7 @@ function grantReward(gold, xp) {
 function applyDamageToEntity(target, dmg, attackerFaction, owner = null, isCrit = false) {
   if (!target.alive) return;
   target.hp -= dmg;
+  spawnBurstParticles(scene, target.x, 1.4, target.z, isCrit ? 0xf59e0b : 0x38bdf8, isCrit ? 7 : 3, 5);
   if (owner && owner.isPlayer) {
     SoundFX.hit();
     if (hero.lifesteal > 0) hero.hp = Math.min(hero.maxHp, hero.hp + dmg * hero.lifesteal);
@@ -336,13 +313,13 @@ function applyDamageToEntity(target, dmg, attackerFaction, owner = null, isCrit 
     }
     target.alive = false;
     if (target.mesh) target.mesh.visible = false;
+    spawnBurstParticles(scene, target.x, 1.5, target.z, target.faction === 'abyss' ? 0xf43f5e : 0x38bdf8, 16, 10);
 
     if (target.isBot) {
       target.deaths++; target.respawnTimer = 10;
       if (owner && owner.kills !== undefined) owner.kills++;
       if (target.faction === 'abyss') { teamKillsSolis++; document.getElementById('score-solis').textContent = teamKillsSolis; }
       else { teamKillsAbyss++; document.getElementById('score-abyss').textContent = teamKillsAbyss; }
-
       if (owner && owner.isPlayer) {
         grantReward(220, 120); SoundFX.kill();
         hero.multiKill++; hero.multiKillTimer = 8;
@@ -357,7 +334,7 @@ function applyDamageToEntity(target, dmg, attackerFaction, owner = null, isCrit 
       document.getElementById('end-overlay').classList.remove('hidden');
     } else if (target.type === 'turret') {
       if (attackerFaction === 'solis') { grantReward(180, 90); showBanner('🏰 TOURELLE ENNEMIE DÉTRUITE (+180 OR)'); }
-      spawnRingVFX(target.x, target.z, 7, 0xf59e0b, 0.7);
+      spawnRingVFX(target.x, target.z, 8, 0xf59e0b, 0.75);
     } else if (target.buff) {
       target.respawnTimer = 35;
       if (owner && owner.isPlayer) { grantReward(target.gold, target.xp); hero.atkDmg += 10; SoundFX.kill(); showBanner(`🔥 ${target.name.toUpperCase()} VAINCU ! (+10 AD)`); }
@@ -369,24 +346,28 @@ function applyDamageToEntity(target, dmg, attackerFaction, owner = null, isCrit 
   }
 }
 
-let matchSeconds = 0, waveTimer = 2, camOverride = null;
+let matchSeconds = 0, waveTimer = 2, camOverride = null, time = 0;
 function updateCombat(dt) {
   waveTimer -= dt;
   if (waveTimer <= 0) { spawnMinionWave(scene); waveTimer = 22; }
   if (hero.multiKillTimer > 0) { hero.multiKillTimer -= dt; if (hero.multiKillTimer <= 0) hero.multiKill = 0; }
 
-  // Jungle
   for (const j of JungleMobs) {
     if (!j.alive) { j.respawnTimer -= dt; if (j.respawnTimer <= 0) { j.alive = true; j.hp = j.maxHp; j.mesh.visible = true; } }
-    else { j.mesh.rotation.y += dt; }
-    updateHPBarPosition(j.hpUI, j.x, j.r * 2 + 1.2, j.z, j.hp, j.maxHp, j.alive, camera);
+    else {
+      j.core.rotation.y += dt * 1.2;
+      j.ring.rotation.z -= dt * 1.8;
+      j.core.position.y = j.r * 0.95 + Math.sin(time * 2.5 + j.x) * 0.25;
+    }
+    updateHPBarPosition(j.hpUI, j.x, j.r * 2 + 1.4, j.z, j.hp, j.maxHp, j.alive, camera);
   }
 
-  // Sbires
   for (let i = Minions.length - 1; i >= 0; i--) {
     const m = Minions[i];
     if (!m.alive) { Minions.splice(i, 1); continue; }
     m.atkCd = Math.max(0, m.atkCd - dt);
+    m.body.rotation.y += dt * 2.5;
+    m.body.position.y = 0.95 + Math.sin(time * 5 + i) * 0.14;
     const target = findNearestEnemyFor(m.x, m.z, m.faction, 6.2);
     if (target) {
       if (m.atkCd <= 0) { m.atkCd = 1.1; applyDamageToEntity(target, 18, m.faction); }
@@ -398,29 +379,30 @@ function updateCombat(dt) {
         else if (d > 0.1) { m.x += (dx / d) * m.speed * dt; m.z += (dz / d) * m.speed * dt; }
       }
     }
-    m.mesh.position.set(m.x, 0.7, m.z);
-    updateHPBarPosition(m.hpUI, m.x, 1.9, m.z, m.hp, m.maxHp, m.alive, camera);
+    m.mesh.position.set(m.x, 0, m.z);
+    updateHPBarPosition(m.hpUI, m.x, 2.0, m.z, m.hp, m.maxHp, m.alive, camera);
   }
 
-  // IA des 9 Bots 5v5
   for (const b of Bots) {
     if (!b.alive) {
       b.respawnTimer -= dt;
       if (b.respawnTimer <= 0) { b.alive = true; b.hp = b.maxHp; b.x = b.spawnX; b.z = b.spawnZ; b.wpIndex = 1; b.mesh.visible = true; }
     } else {
       b.atkCd = Math.max(0, b.atkCd - dt);
+      b.atkAnim = Math.max(0, b.atkAnim - dt);
+      b.isMoving = false;
       if (b.hp < b.maxHp * 0.25) {
         const dx = b.spawnX - b.x, dz = b.spawnZ - b.z, d = Math.hypot(dx, dz) || 1;
-        b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt;
+        b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt; b.isMoving = true;
         if (d < 6) b.hp = Math.min(b.maxHp, b.hp + 120 * dt);
       } else {
         const target = findNearestEnemyFor(b.x, b.z, b.faction, 15);
         if (target) {
           const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz) || 1;
           b.mesh.rotation.y = Math.atan2(dx, dz);
-          if (d > b.atkRange) { b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt; }
+          if (d > b.atkRange) { b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt; b.isMoving = true; }
           else if (b.atkCd <= 0) {
-            b.atkCd = 1.05;
+            b.atkCd = 1.05; b.atkAnim = 0.28;
             spawnProjectile(scene, { x: b.x, z: b.z, vx: (dx / d) * 26, vz: (dz / d) * 26, faction: b.faction, owner: b, dmg: b.atkDmg, color: b.faction === 'solis' ? 0x38bdf8 : 0xa855f7, life: 0.6 });
           }
         } else {
@@ -428,18 +410,18 @@ function updateCombat(dt) {
           if (wp) {
             const dx = wp.x - b.x, dz = wp.z - b.z, d = Math.hypot(dx, dz);
             if (d < 3.5 && b.wpIndex < b.path.length - 1) b.wpIndex++;
-            else if (d > 0.1) { b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt; b.mesh.rotation.y = Math.atan2(dx, dz); }
+            else if (d > 0.1) { b.x += (dx / d) * b.speed * dt; b.z += (dz / d) * b.speed * dt; b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true; }
           }
         }
       }
       b.mesh.position.set(b.x, 0, b.z);
+      animateChampion(b.parts, b.isMoving, b.atkAnim, time);
     }
     updateHPBarPosition(b.hpUI, b.x, 3.2, b.z, b.hp, b.maxHp, b.alive, camera);
   }
 
-  // Tourelles
   for (const st of MapData.structures) {
-    updateHPBarPosition(st.hpUI, st.x, st.type === 'nexus' ? 6.8 : 7.3, st.z, st.hp, st.maxHp, st.alive && st.hp < st.maxHp, camera);
+    updateHPBarPosition(st.hpUI, st.x, st.type === 'nexus' ? 7.2 : 7.8, st.z, st.hp, st.maxHp, st.alive && st.hp < st.maxHp, camera);
     if (!st.alive || st.type !== 'turret') continue;
     st.fireCd = Math.max(0, st.fireCd - dt);
     if (st.fireCd > 0) continue;
@@ -449,11 +431,10 @@ function updateCombat(dt) {
     if (target) {
       st.fireCd = 1.1;
       const dx = target.x - st.x, dz = target.z - st.z, d = Math.hypot(dx, dz) || 1;
-      spawnProjectile(scene, { x: st.x, y: 5.5, z: st.z, vx: (dx / d) * 28, vz: (dz / d) * 28, faction: st.faction, dmg: 95, color: st.faction === 'solis' ? 0x38bdf8 : 0xf43f5e, life: 0.7 });
+      spawnProjectile(scene, { x: st.x, y: 6.8, z: st.z, vx: (dx / d) * 28, vz: (dz / d) * 28, faction: st.faction, dmg: 95, color: st.faction === 'solis' ? 0x38bdf8 : 0xf43f5e, life: 0.7 });
     }
   }
 
-  // Projectiles
   for (let i = Projectiles.length - 1; i >= 0; i--) {
     const p = Projectiles[i];
     p.life -= dt; p.x += p.vx * dt; p.z += p.vz * dt;
@@ -478,12 +459,17 @@ function updateCombat(dt) {
     if (remove) { scene.remove(p.mesh); Projectiles.splice(i, 1); }
   }
 
-  // Zones AoE
   for (let i = AoEZones.length - 1; i >= 0; i--) {
     const z = AoEZones[i];
     z.duration -= dt; z.tickTimer -= dt;
+    // Particules de flèches tombant du ciel
+    if (Math.random() < 0.45) {
+      const rx = z.x + (Math.random() - 0.5) * z.r * 1.6;
+      const rz = z.z + (Math.random() - 0.5) * z.r * 1.6;
+      spawnBurstParticles(scene, rx, 6.5, rz, 0x38bdf8, 1, 2);
+    }
     if (z.tickTimer <= 0) { z.tickTimer = 0.5; dealAoEDamage(z.x, z.z, z.r, z.dmgPerTick, z.faction, z.owner); }
-    if (z.duration <= 0) { scene.remove(z.mesh); AoEZones.splice(i, 1); }
+    if (z.duration <= 0) { scene.remove(z.mesh); scene.remove(z.fill); AoEZones.splice(i, 1); }
   }
 }
 
@@ -528,21 +514,25 @@ function animate(now) {
   if (gameEnded) return;
   const dt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
+  time += dt;
 
+  let playerMoving = false;
   if (gameStarted) {
     matchSeconds += dt;
     hero.atkCd = Math.max(0, hero.atkCd - dt);
+    hero.atkAnim = Math.max(0, hero.atkAnim - dt);
     timerEl.textContent = `${String(Math.floor(matchSeconds / 60)).padStart(2, '0')}:${String(Math.floor(matchSeconds % 60)).padStart(2, '0')}`;
 
     const mv = getMoveVector();
     if (Math.abs(mv.x) > 0.02 || Math.abs(mv.y) > 0.02) {
-      camOverride = null; hero.recallTimer = 0;
+      camOverride = null; hero.recallTimer = 0; playerMoving = true;
       hero.x += mv.x * hero.speed * dt; hero.z += mv.y * hero.speed * dt;
       hero.rotY = Math.atan2(mv.x, mv.y);
     }
 
     if (hero.recallTimer > 0) {
       hero.recallTimer -= dt;
+      if (Math.random() < 0.3) spawnBurstParticles(scene, hero.x, 0.5, hero.z, 0x22d3ee, 1, 3);
       if (hero.recallTimer <= 0) { hero.x = MapData.solisBase.x + 4; hero.z = MapData.solisBase.z - 4; hero.hp = hero.maxHp; spawnRingVFX(hero.x, hero.z, 4, 0x38bdf8, 0.5); }
     }
     if (Math.hypot(hero.x - MapData.solisBase.x, hero.z - MapData.solisBase.z) < 9) hero.hp = Math.min(hero.maxHp, hero.hp + 130 * dt);
@@ -552,7 +542,6 @@ function animate(now) {
     for (const w of MapData.walls) { const dx = hero.x - w.x, dz = hero.z - w.z, d = Math.hypot(dx, dz), minD = w.r + hero.radius; if (d < minD && d > 0.001) { hero.x = w.x + (dx / d) * minD; hero.z = w.z + (dz / d) * minD; } }
     for (const st of MapData.structures) { if (!st.alive) continue; const dx = hero.x - st.x, dz = hero.z - st.z, d = Math.hypot(dx, dz), minD = st.r + hero.radius; if (d < minD && d > 0.001) { hero.x = st.x + (dx / d) * minD; hero.z = st.z + (dz / d) * minD; } }
 
-    // Drag-to-Aim 3D
     const aimType = InputState.aimingSkill ? CHAMPIONS[hero.champId].aimTypes[InputState.aimingSkill] : null;
     if (aimType === 'circle' && InputState.aimMag > 0.12) {
       aimLineMesh.visible = false; aimCircleMesh.visible = true;
@@ -564,7 +553,7 @@ function animate(now) {
     } else { aimLineMesh.visible = false; aimCircleMesh.visible = false; }
 
     hero.inBrush = MapData.brushes.some(b => Math.abs(hero.x - b.x) <= b.w / 2 && Math.abs(hero.z - b.z) <= b.d / 2);
-    if (heroBodyMesh) { heroBodyMesh.material.transparent = hero.inBrush; heroBodyMesh.material.opacity = hero.inBrush ? 0.45 : 1.0; }
+    if (heroParts) { heroParts.armorMat.transparent = hero.inBrush; heroParts.armorMat.opacity = hero.inBrush ? 0.45 : 1.0; }
 
     statusPill.className = hero.inBrush || hero.recallTimer > 0 ? 'status-pill stealth' : 'status-pill';
     statusPill.textContent = hero.recallTimer > 0 ? `🌀 Rappel (${hero.recallTimer.toFixed(1)}s)` : hero.inBrush ? '🌫️ Camouflé' : `${CHAMPIONS[hero.champId].icon} ${hero.name} • ${hero.kills}/${hero.deaths}`;
@@ -575,10 +564,12 @@ function animate(now) {
 
   heroGroup.position.set(hero.x, 0, hero.z);
   heroGroup.rotation.y = hero.rotY;
+  animateChampion(heroParts, playerMoving, hero.atkAnim, time);
+
   hpFill.style.width = `${Math.max(0, (hero.hp / hero.maxHp) * 100)}%`;
   hpText.textContent = `${Math.max(0, Math.round(hero.hp))} / ${hero.maxHp}`;
   xpFill.style.width = `${(hero.xp / hero.xpNext) * 100}%`;
-  updateHPBarPosition(hero.hpUI, hero.x, 3.2, hero.z, hero.hp, hero.maxHp, gameStarted, camera);
+  updateHPBarPosition(hero.hpUI, hero.x, 3.3, hero.z, hero.hp, hero.maxHp, gameStarted, camera);
 
   const tx = camOverride ? camOverride.x : hero.x, tz = camOverride ? camOverride.z : hero.z;
   camera.position.x += (tx + CAM_OFFSET.x - camera.position.x) * Math.min(1, dt * 8);
@@ -586,13 +577,18 @@ function animate(now) {
   camera.position.z += (tz + CAM_OFFSET.z - camera.position.z) * Math.min(1, dt * 8);
   camera.lookAt(camera.position.x - CAM_OFFSET.x, 0, camera.position.z - CAM_OFFSET.z);
 
+  // Animations environnementales (Cristaux, Arbres/Buissons au vent, Poussières d'Éther)
   for (const c of arena.crystalMeshes) c.rotation.y += dt * 1.4;
+  for (const s of arena.swayMeshes) s.mesh.rotation.z = Math.sin(time * 2.1 + s.phase) * 0.045;
+  arena.dustPoints.rotation.y += dt * 0.025;
+
   for (let i = vfxList.length - 1; i >= 0; i--) {
     const v = vfxList[i]; v.age += dt; const p = v.age / v.duration;
     if (p >= 1) { scene.remove(v.mesh); vfxList.splice(i, 1); }
     else { const s = 1 + p * v.maxRadius; v.mesh.scale.set(s, s, 1); v.mesh.material.opacity = 1 - p; }
   }
 
+  updateParticles(scene, dt);
   drawMinimap();
   renderer.render(scene, camera);
 }
