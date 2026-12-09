@@ -1,0 +1,363 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070a12;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: #f8fafc;
+  touch-action: none;
+}
+
+#canvas-container {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+/* Rotate Hint (Portrait Mobile) */
+#rotate-hint {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 10, 18, 0.92);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  #rotate-hint.show {
+    display: flex;
+  }
+}
+.rotate-box {
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 16px;
+  padding: 24px;
+  max-width: 300px;
+}
+.rotate-icon { font-size: 42px; margin-bottom: 10px; }
+.rotate-box p { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 14px; }
+.rotate-box button {
+  background: #0ea5e9;
+  color: #fff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* TOP-LEFT : MINIMAP (MLBB) */
+.hud-minimap {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  width: 128px;
+  height: 128px;
+  background: rgba(8, 12, 22, 0.9);
+  border: 2px solid rgba(245, 197, 66, 0.55);
+  border-radius: 10px;
+  overflow: hidden;
+  z-index: 10;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+#minimap {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+.minimap-label {
+  position: absolute;
+  bottom: 2px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: rgba(248, 250, 252, 0.7);
+  pointer-events: none;
+}
+
+/* TOP-CENTER : SCOREBOARD (MLBB) */
+.hud-scoreboard {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 15, 28, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  padding: 4px 14px;
+  z-index: 10;
+  backdrop-filter: blur(6px);
+}
+.team-score {
+  font-size: 15px;
+  font-weight: 800;
+  min-width: 22px;
+  text-align: center;
+}
+.team-score.solis { color: #38bdf8; }
+.team-score.abyss { color: #f43f5e; }
+.match-timer {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+  padding: 0 8px;
+  border-left: 1px solid rgba(255,255,255,0.15);
+  border-right: 1px solid rgba(255,255,255,0.15);
+}
+
+/* TOP-RIGHT : STATUS */
+.hud-topright {
+  position: fixed;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 10;
+}
+.status-pill {
+  background: rgba(10, 15, 28, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+.status-pill.danger {
+  border-color: #f43f5e;
+  color: #fda4af;
+  background: rgba(136, 19, 55, 0.75);
+}
+.status-pill.stealth {
+  border-color: #22d3ee;
+  color: #67e8f9;
+}
+.mini-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #fff;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+/* HERO HP / MP BARS */
+.hero-bars {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 190px;
+  background: rgba(9, 13, 24, 0.82);
+  border: 1px solid rgba(245, 197, 66, 0.35);
+  border-radius: 10px;
+  padding: 5px 8px;
+  z-index: 10;
+  pointer-events: none;
+}
+.hero-name {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #f5c542;
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.hero-lvl { color: #94a3b8; }
+.bar-track {
+  position: relative;
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.95);
+}
+.hp-track { height: 13px; margin-bottom: 3px; }
+.mp-track { height: 5px; }
+.bar-fill { height: 100%; transition: width 0.1s linear; }
+.hp-fill { width: 100%; background: linear-gradient(90deg, #16a34a, #4ade80); }
+.mp-fill { width: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); }
+.bar-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* BOTTOM-LEFT : VIRTUAL JOYSTICK (MLBB) */
+#joystick-zone {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  width: 150px;
+  height: 150px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 15;
+}
+#joystick-base {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.45);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  backdrop-filter: blur(4px);
+}
+#joystick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f8fafc, #38bdf8);
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.6);
+  position: absolute;
+  transform: translate(0, 0);
+  pointer-events: none;
+}
+
+/* BOTTOM-CENTER : RECALL, REGEN, BATTLE SPELL (MLBB) */
+.hud-utilities {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  z-index: 15;
+}
+.util-btn {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid rgba(148, 163, 184, 0.5);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.08s ease;
+}
+.util-btn:active { transform: scale(0.92); }
+.util-btn.spell-btn { border-color: #f5c542; }
+.util-btn .icon { font-size: 18px; line-height: 1; }
+.util-btn .label { font-size: 8px; font-weight: 700; color: #cbd5e1; margin-top: 2px; }
+
+/* BOTTOM-RIGHT : ATTACK + 3 SKILLS ARC (MLBB) */
+.hud-skills {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  width: 210px;
+  height: 210px;
+  z-index: 15;
+  pointer-events: none;
+}
+.hud-skills button {
+  pointer-events: auto;
+  position: absolute;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.08s ease;
+}
+.hud-skills button:active { transform: scale(0.9); }
+
+/* Big Basic Attack Button */
+.attack-btn {
+  bottom: 6px;
+  right: 6px;
+  width: 78px;
+  height: 78px;
+  background: radial-gradient(circle at 30% 30%, #f59e0b, #b45309);
+  border: 3px solid #fef08a;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.55);
+  font-size: 30px;
+}
+
+/* 3 Skills in MLBB Arc */
+.skill-btn {
+  width: 56px;
+  height: 56px;
+  background: radial-gradient(circle at 30% 30%, #1e3a8a, #0f172a);
+  border: 2.5px solid #38bdf8;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  font-size: 22px;
+}
+.skill-btn.s1 { bottom: 10px; right: 104px; }
+.skill-btn.s2 { bottom: 78px; right: 86px; }
+.skill-btn.s3 {
+  bottom: 112px;
+  right: 14px;
+  width: 60px;
+  height: 60px;
+  border-color: #f5c542;
+  background: radial-gradient(circle at 30% 30%, #7c2d12, #1e1b4b);
+  box-shadow: 0 0 16px rgba(245, 197, 66, 0.45);
+}
+
+.key-hint {
+  position: absolute;
+  bottom: 3px;
+  right: 6px;
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Cooldown Overlay */
+.cd-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.cd-overlay.active {
+  display: flex;
+}
