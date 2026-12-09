@@ -1,21 +1,32 @@
 // ============================================================================
-// controls.js — Contrôles Mobile Legends (Joystick tactile + Clavier PC)
+// controls.js — Contrôles Mobile Legends (Joystick tactile + Clavier PC + Plein Écran)
 // ============================================================================
 
 const InputState = {
-  moveX: 0, // -1 à 1 (écran gauche/droite)
-  moveY: 0, // -1 à 1 (écran haut/bas)
+  moveX: 0,
+  moveY: 0,
   keys: {}
 };
+
+function requestGameFullscreen() {
+  const el = document.documentElement;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (req) {
+    Promise.resolve(req.call(el)).then(() => {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').catch(() => {});
+      }
+    }).catch(() => {});
+  }
+}
 
 function initControls(callbacks) {
   const zone = document.getElementById('joystick-zone');
   const knob = document.getElementById('joystick-knob');
-  const maxDist = 42;
+  const maxDist = 40;
   let activeTouchId = null;
   let isMouseDown = false;
-  let centerX = 0;
-  let centerY = 0;
+  let centerX = 0, centerY = 0;
 
   function updateJoystick(clientX, clientY) {
     const dx = clientX - centerX;
@@ -23,7 +34,6 @@ function initControls(callbacks) {
     const dist = Math.hypot(dx, dy);
     const clamped = Math.min(dist, maxDist);
     const angle = Math.atan2(dy, dx);
-
     const kx = Math.cos(angle) * clamped;
     const ky = Math.sin(angle) * clamped;
     knob.style.transform = `translate(${kx}px, ${ky}px)`;
@@ -45,7 +55,7 @@ function initControls(callbacks) {
     isMouseDown = false;
   }
 
-  // Tactile (Mobile)
+  // Tactile Mobile
   zone.addEventListener('touchstart', e => {
     e.preventDefault();
     const touch = e.changedTouches[0];
@@ -59,9 +69,7 @@ function initControls(callbacks) {
   window.addEventListener('touchmove', e => {
     if (activeTouchId === null) return;
     for (const touch of e.changedTouches) {
-      if (touch.identifier === activeTouchId) {
-        updateJoystick(touch.clientX, touch.clientY);
-      }
+      if (touch.identifier === activeTouchId) updateJoystick(touch.clientX, touch.clientY);
     }
   }, { passive: true });
 
@@ -71,7 +79,7 @@ function initControls(callbacks) {
     }
   });
 
-  // Souris (Test PC sur le joystick)
+  // Souris PC
   zone.addEventListener('mousedown', e => {
     isMouseDown = true;
     const rect = zone.getBoundingClientRect();
@@ -79,14 +87,10 @@ function initControls(callbacks) {
     centerY = rect.top + rect.height / 2;
     updateJoystick(e.clientX, e.clientY);
   });
-  window.addEventListener('mousemove', e => {
-    if (isMouseDown) updateJoystick(e.clientX, e.clientY);
-  });
-  window.addEventListener('mouseup', () => {
-    if (isMouseDown) resetJoystick();
-  });
+  window.addEventListener('mousemove', e => { if (isMouseDown) updateJoystick(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', () => { if (isMouseDown) resetJoystick(); });
 
-  // Clavier PC (ZQSD / WASD + 1/2/R/Espace)
+  // Clavier PC
   window.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     InputState.keys[k] = true;
@@ -97,11 +101,9 @@ function initControls(callbacks) {
     if (k === 'b') callbacks.onRecall();
     if (k === 'f') callbacks.onFlicker();
   });
-  window.addEventListener('keyup', e => {
-    InputState.keys[e.key.toLowerCase()] = false;
-  });
+  window.addEventListener('keyup', e => { InputState.keys[e.key.toLowerCase()] = false; });
 
-  // Boutons HUD (MLBB)
+  // Boutons HUD
   const bindBtn = (id, fn) => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -116,17 +118,25 @@ function initControls(callbacks) {
   bindBtn('btn-recall', callbacks.onRecall);
   bindBtn('btn-regen', callbacks.onRegen);
   bindBtn('btn-flicker', callbacks.onFlicker);
+
+  // Plein écran
+  document.getElementById('btn-play-fullscreen').addEventListener('click', () => {
+    requestGameFullscreen();
+    document.getElementById('start-overlay').classList.add('hidden');
+  });
+  document.getElementById('btn-fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) requestGameFullscreen();
+    else document.exitFullscreen().catch(() => {});
+  });
 }
 
 function getMoveVector() {
   let x = InputState.moveX;
   let y = InputState.moveY;
-
   if (InputState.keys['w'] || InputState.keys['z'] || InputState.keys['arrowup']) y -= 1;
   if (InputState.keys['s'] || InputState.keys['arrowdown']) y += 1;
   if (InputState.keys['a'] || InputState.keys['q'] || InputState.keys['arrowleft']) x -= 1;
   if (InputState.keys['d'] || InputState.keys['arrowright']) x += 1;
-
   const len = Math.hypot(x, y);
   if (len > 1) { x /= len; y /= len; }
   return { x, y };

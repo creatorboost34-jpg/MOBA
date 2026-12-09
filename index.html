@@ -3,21 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>FRACTURE — Arène de Convergence (MOBA 5v5)</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Three.js via CDN (sans installation) -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
   <!-- Rendu 3D WebGL -->
   <div id="canvas-container"></div>
 
-  <!-- Alerte rotation portrait -> paysage sur mobile -->
-  <div id="rotate-hint">
-    <div class="rotate-box">
-      <div class="rotate-icon">📱↻</div>
-      <p>Passe ton téléphone en <strong>mode Paysage</strong> pour jouer comme sur Mobile Legends.</p>
-      <button id="dismiss-rotate">Continuer quand même</button>
+  <!-- Calque des textes flottants (dégâts, +Or, +XP) -->
+  <div id="floating-layer"></div>
+
+  <!-- Écran de lancement Plein Écran (obligatoire sur navigateur pour verrouiller le plein écran & paysage) -->
+  <div id="start-overlay">
+    <div class="start-card">
+      <div class="start-logo">FRACTURE</div>
+      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5</div>
+      <div class="start-hero-info">
+        <span>🏹 Champion : <strong>Aeryn, l'Archère d'Éther</strong></span>
+        <small>Solis vs Abîme • Vagues d'Échos & Bot Ennemi actifs</small>
+      </div>
+      <button id="btn-play-fullscreen" class="play-btn">▶ JOUER EN PLEIN ÉCRAN</button>
+    </div>
+  </div>
+
+  <!-- Écran Victoire / Défaite -->
+  <div id="end-overlay" class="hidden">
+    <div class="start-card">
+      <div class="start-logo" id="end-title">VICTOIRE</div>
+      <div class="start-sub" id="end-sub">Le Noyau d'Ancre ennemi a été détruit !</div>
+      <button onclick="location.reload()" class="play-btn">↻ REJOUER</button>
     </div>
   </div>
 
@@ -29,26 +46,31 @@
 
   <!-- HUD TOP-CENTER : Score & Chrono (emplacement MLBB) -->
   <div class="hud-scoreboard">
-    <div class="team-score solis">0</div>
+    <div class="team-score solis" id="score-solis">0</div>
     <div class="match-timer" id="match-timer">00:00</div>
-    <div class="team-score abyss">0</div>
+    <div class="team-score abyss" id="score-abyss">0</div>
   </div>
 
-  <!-- HUD TOP-RIGHT : FPS / Caméra / Statut -->
+  <!-- HUD TOP-RIGHT : Or, KDA, Plein écran, Caméra -->
   <div class="hud-topright">
-    <div class="status-pill" id="status-pill">🛡️ Vaelen • En position</div>
+    <div class="gold-pill" id="gold-pill">🪙 0</div>
+    <div class="status-pill" id="status-pill">🏹 Aeryn • Niv. 1</div>
+    <button class="mini-btn" id="btn-fullscreen" title="Plein écran">⛶</button>
     <button class="mini-btn" id="btn-cam-reset" title="Recentrer la caméra">🎯</button>
   </div>
 
-  <!-- Barre de vie / Éther du champion (au-dessus des sorts utilitaires ou flottante) -->
+  <!-- Barre de vie / Éther / XP du champion -->
   <div class="hero-bars">
-    <div class="hero-name">VAELEN <span class="hero-lvl">Niv. 1</span></div>
+    <div class="hero-name">AERYN <span class="hero-lvl" id="hero-lvl">Niv. 1</span></div>
     <div class="bar-track hp-track">
       <div class="bar-fill hp-fill" id="hp-fill"></div>
-      <span class="bar-text" id="hp-text">850 / 850</span>
+      <span class="bar-text" id="hp-text">620 / 620</span>
     </div>
     <div class="bar-track mp-track">
       <div class="bar-fill mp-fill" id="mp-fill"></div>
+    </div>
+    <div class="bar-track xp-track">
+      <div class="bar-fill xp-fill" id="xp-fill"></div>
     </div>
   </div>
 
@@ -59,54 +81,55 @@
     </div>
   </div>
 
-  <!-- HUD BOTTOM-CENTER : Rappel, Soin, Sort de combat (emplacement MLBB) -->
+  <!-- HUD BOTTOM-CENTER : Rappel, Soin, Saut d'Éther (emplacement MLBB) -->
   <div class="hud-utilities">
-    <button class="util-btn" id="btn-recall" data-cd="0">
+    <button class="util-btn" id="btn-recall">
       <span class="icon">🌀</span>
       <span class="label">Rappel</span>
       <div class="cd-overlay"></div>
     </button>
-    <button class="util-btn" id="btn-regen" data-cd="0">
+    <button class="util-btn" id="btn-regen">
       <span class="icon">💚</span>
       <span class="label">Soin</span>
       <div class="cd-overlay"></div>
     </button>
-    <button class="util-btn spell-btn" id="btn-flicker" data-cd="0">
+    <button class="util-btn spell-btn" id="btn-flicker">
       <span class="icon">⚡</span>
       <span class="label">Saut</span>
       <div class="cd-overlay"></div>
     </button>
   </div>
 
-  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Sorts en arc (emplacement MLBB) -->
+  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences d'Archer en arc (emplacement MLBB) -->
   <div class="hud-skills">
-    <!-- Sort 1 (en bas à gauche de l'arc) -->
-    <button class="skill-btn s1" id="btn-s1">
-      <span class="icon">🛡️</span>
+    <!-- Compétence 1 : Tir Perçant -->
+    <button class="skill-btn s1" id="btn-s1" title="Tir Perçant">
+      <span class="icon">🏹</span>
       <span class="key-hint">1</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Sort 2 (en haut à gauche de l'arc) -->
-    <button class="skill-btn s2" id="btn-s2">
-      <span class="icon">☀️</span>
+    <!-- Compétence 2 : Pluie de Flèches -->
+    <button class="skill-btn s2" id="btn-s2" title="Pluie de Flèches">
+      <span class="icon">🌧️</span>
       <span class="key-hint">2</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Ultime (en haut de l'arc) -->
-    <button class="skill-btn s3 ulti" id="btn-s3">
-      <span class="icon">👑</span>
+    <!-- Ultime : Salve de Fracture -->
+    <button class="skill-btn s3 ulti" id="btn-s3" title="Salve de Fracture">
+      <span class="icon">☄️</span>
       <span class="key-hint">R</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Gros bouton Attaque de base (coin bas-droit) -->
-    <button class="attack-btn" id="btn-attack">
-      <span class="icon">⚔️</span>
+    <!-- Gros bouton Attaque de base -->
+    <button class="attack-btn" id="btn-attack" title="Attaque de base">
+      <span class="icon">🎯</span>
     </button>
   </div>
 
   <!-- Scripts modulaires -->
   <script src="map.js"></script>
   <script src="controls.js"></script>
+  <script src="entities.js"></script>
   <script src="main.js"></script>
 </body>
 </html>
