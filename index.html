@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>FRACTURE — Arène de Convergence (MOBA 5v5)</title>
+  <title>FRACTURE — Arène de Convergence (5v5 V4)</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -13,19 +13,41 @@
   <!-- Rendu 3D WebGL -->
   <div id="canvas-container"></div>
 
-  <!-- Calque des textes flottants (dégâts, +Or, +XP) -->
+  <!-- Calques UI 3D projetés -->
+  <div id="healthbars-layer"></div>
   <div id="floating-layer"></div>
 
-  <!-- Écran de lancement Plein Écran (obligatoire sur navigateur pour verrouiller le plein écran & paysage) -->
+  <!-- Bannière d'annonce (Premier Sang, Double Kill, Tourelle...) -->
+  <div id="banner-announce" class="hidden"></div>
+
+  <!-- ÉCRAN DE SÉLECTION DE CHAMPION (DRAFT MLBB) -->
   <div id="start-overlay">
-    <div class="start-card">
+    <div class="draft-card">
       <div class="start-logo">FRACTURE</div>
-      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5</div>
-      <div class="start-hero-info">
-        <span>🏹 Champion : <strong>Aeryn, l'Archère d'Éther</strong></span>
-        <small>Solis vs Abîme • Vagues d'Échos & Bot Ennemi actifs</small>
+      <div class="start-sub">ARÈNE DE CONVERGENCE • MATCH 5v5</div>
+
+      <div class="champ-select-grid" id="champ-select-grid">
+        <div class="champ-card selected" data-champ="aeryn">
+          <div class="champ-icon">🏹</div>
+          <div class="champ-title">AERYN</div>
+          <div class="champ-role">Tireur • Distance</div>
+          <div class="champ-skills-preview">Tir Perçant • Pluie • Salve</div>
+        </div>
+        <div class="champ-card" data-champ="vaelen">
+          <div class="champ-icon">🛡️</div>
+          <div class="champ-title">VAELEN</div>
+          <div class="champ-role">Tank • Mêlée</div>
+          <div class="champ-skills-preview">Charge • Onde Solaire • Bastion</div>
+        </div>
+        <div class="champ-card" data-champ="nyx">
+          <div class="champ-icon">🗡️</div>
+          <div class="champ-title">NYX</div>
+          <div class="champ-role">Assassin • Burst</div>
+          <div class="champ-skills-preview">Brèche • Lames • Exécution</div>
+        </div>
       </div>
-      <button id="btn-play-fullscreen" class="play-btn">▶ JOUER EN PLEIN ÉCRAN</button>
+
+      <button id="btn-play-fullscreen" class="play-btn">▶ LANCER LE 5v5 EN PLEIN ÉCRAN</button>
     </div>
   </div>
 
@@ -34,34 +56,90 @@
     <div class="start-card">
       <div class="start-logo" id="end-title">VICTOIRE</div>
       <div class="start-sub" id="end-sub">Le Noyau d'Ancre ennemi a été détruit !</div>
-      <button onclick="location.reload()" class="play-btn">↻ REJOUER</button>
+      <button onclick="location.reload()" class="play-btn" style="margin-top:16px;">↻ REJOUER</button>
     </div>
   </div>
 
-  <!-- HUD TOP-LEFT : Minimap (emplacement MLBB) -->
-  <div class="hud-minimap">
-    <canvas id="minimap" width="160" height="160"></canvas>
-    <div class="minimap-label">ARÈNE DE CONVERGENCE</div>
+  <!-- MODALE TABLEAU DES SCORES 5v5 (KDA) -->
+  <div id="kda-modal" class="hidden">
+    <div class="shop-window">
+      <div class="shop-header">
+        <h3>📊 TABLEAU DES SCORES 5v5</h3>
+        <button class="shop-close" id="btn-kda-close">✕</button>
+      </div>
+      <div class="kda-columns">
+        <div class="kda-team">
+          <div class="kda-team-title solis">BASTION DE SOLIS</div>
+          <div id="kda-solis-list"></div>
+        </div>
+        <div class="kda-team">
+          <div class="kda-team-title abyss">ABÎME</div>
+          <div id="kda-abyss-list"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- HUD TOP-CENTER : Score & Chrono (emplacement MLBB) -->
-  <div class="hud-scoreboard">
+  <!-- MODALE BOUTIQUE D'OBJETS (Style MLBB) -->
+  <div id="shop-modal" class="hidden">
+    <div class="shop-window">
+      <div class="shop-header">
+        <div>
+          <h3>⚔️ ARSENAL D'ÉTHER</h3>
+          <span class="shop-gold" id="shop-gold-display">🪙 0 Or</span>
+        </div>
+        <button class="shop-close" id="btn-shop-close">✕</button>
+      </div>
+      <div class="shop-grid" id="shop-grid"></div>
+      <div class="shop-inv-bar">
+        <span>Inventaire (6) :</span>
+        <div class="inv-slots" id="shop-inv-slots"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD TOP-LEFT : Minimap + Boutique / Achat rapide -->
+  <div class="hud-topleft">
+    <div class="hud-minimap">
+      <canvas id="minimap" width="160" height="160"></canvas>
+      <div class="minimap-label">ARÈNE 5v5</div>
+    </div>
+    <div class="shop-quick-wrap">
+      <button class="shop-open-btn" id="btn-shop-open">
+        <span class="gold-val" id="gold-pill">🪙 0</span>
+        <span class="shop-tag">BOUTIQUE</span>
+      </button>
+      <button class="quick-buy-btn hidden" id="btn-quick-buy">
+        <span class="qb-icon" id="qb-icon">🗡️</span>
+        <div class="qb-info">
+          <div class="qb-name" id="qb-name">Lame</div>
+          <div class="qb-price" id="qb-price">300 🪙</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- HUD TOP-CENTER : Score 5v5 & Chrono (Cliquable pour ouvrir le KDA) -->
+  <div class="hud-scoreboard" id="btn-kda-open" title="Afficher le tableau des scores 5v5">
     <div class="team-score solis" id="score-solis">0</div>
     <div class="match-timer" id="match-timer">00:00</div>
     <div class="team-score abyss" id="score-abyss">0</div>
   </div>
 
-  <!-- HUD TOP-RIGHT : Or, KDA, Plein écran, Caméra -->
+  <!-- HUD TOP-RIGHT : Statut, Son, Plein écran, Caméra -->
   <div class="hud-topright">
-    <div class="gold-pill" id="gold-pill">🪙 0</div>
-    <div class="status-pill" id="status-pill">🏹 Aeryn • Niv. 1</div>
+    <div class="status-pill" id="status-pill">🏹 Aeryn • 0/0</div>
+    <button class="mini-btn" id="btn-sound" title="Son">🔊</button>
     <button class="mini-btn" id="btn-fullscreen" title="Plein écran">⛶</button>
-    <button class="mini-btn" id="btn-cam-reset" title="Recentrer la caméra">🎯</button>
+    <button class="mini-btn" id="btn-cam-reset" title="Recentrer caméra">🎯</button>
   </div>
 
-  <!-- Barre de vie / Éther / XP du champion -->
+  <!-- Barre de vie / Mana / XP du champion -->
   <div class="hero-bars">
-    <div class="hero-name">AERYN <span class="hero-lvl" id="hero-lvl">Niv. 1</span></div>
+    <div class="hero-name">
+      <span><strong id="hero-name-hud">AERYN</strong> <small id="hero-stats-mini">AD 68</small></span>
+      <span class="hero-lvl" id="hero-lvl">Niv. 1</span>
+    </div>
     <div class="bar-track hp-track">
       <div class="bar-fill hp-fill" id="hp-fill"></div>
       <span class="bar-text" id="hp-text">620 / 620</span>
@@ -74,14 +152,14 @@
     </div>
   </div>
 
-  <!-- HUD BOTTOM-LEFT : Joystick virtuel (emplacement MLBB) -->
+  <!-- HUD BOTTOM-LEFT : Joystick virtuel -->
   <div id="joystick-zone">
     <div id="joystick-base">
       <div id="joystick-knob"></div>
     </div>
   </div>
 
-  <!-- HUD BOTTOM-CENTER : Rappel, Soin, Saut d'Éther (emplacement MLBB) -->
+  <!-- HUD BOTTOM-CENTER : Rappel, Soin, Saut -->
   <div class="hud-utilities">
     <button class="util-btn" id="btn-recall">
       <span class="icon">🌀</span>
@@ -100,33 +178,32 @@
     </button>
   </div>
 
-  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences d'Archer en arc (emplacement MLBB) -->
+  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences en arc -->
   <div class="hud-skills">
-    <!-- Compétence 1 : Tir Perçant -->
-    <button class="skill-btn s1" id="btn-s1" title="Tir Perçant">
-      <span class="icon">🏹</span>
+    <button class="skill-btn s1" id="btn-s1">
+      <span class="icon" id="icon-s1">🏹</span>
       <span class="key-hint">1</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Compétence 2 : Pluie de Flèches -->
-    <button class="skill-btn s2" id="btn-s2" title="Pluie de Flèches">
-      <span class="icon">🌧️</span>
+    <button class="skill-btn s2" id="btn-s2">
+      <span class="icon" id="icon-s2">🌧️</span>
       <span class="key-hint">2</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Ultime : Salve de Fracture -->
-    <button class="skill-btn s3 ulti" id="btn-s3" title="Salve de Fracture">
-      <span class="icon">☄️</span>
+    <button class="skill-btn s3 ulti" id="btn-s3">
+      <span class="icon" id="icon-s3">☄️</span>
       <span class="key-hint">R</span>
       <div class="cd-overlay"></div>
     </button>
-    <!-- Gros bouton Attaque de base -->
-    <button class="attack-btn" id="btn-attack" title="Attaque de base">
-      <span class="icon">🎯</span>
+    <button class="attack-btn" id="btn-attack">
+      <span class="icon" id="icon-atk">🎯</span>
     </button>
   </div>
 
   <!-- Scripts modulaires -->
+  <script src="audio.js"></script>
+  <script src="champions.js"></script>
+  <script src="shop.js"></script>
   <script src="map.js"></script>
   <script src="controls.js"></script>
   <script src="entities.js"></script>
