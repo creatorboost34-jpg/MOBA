@@ -1,5 +1,5 @@
 // ============================================================================
-// entities.js — V6 : Vraies Flèches qui pleuvent, Traînées, Hit-Flash & 5v5
+// entities.js — V7 : Lisibilité Combat (Tirs Sbires, Ondes Mêlée, Traînées, 5v5)
 // ============================================================================
 const Minions = [];
 const JungleMobs = [];
@@ -31,9 +31,6 @@ function spawnFloatingText(worldX, worldY, worldZ, text, color, camera) {
   setTimeout(() => el.remove(), 780);
 }
 
-// ============================================================================
-// PARTICULES 3D & FLÈCHES TOMBANT DU CIEL (Pluie de flèches)
-// ============================================================================
 const sharedPartGeo = new THREE.OctahedronGeometry(0.24, 0);
 function spawnBurstParticles(scene, x, y, z, color, count = 8, speed = 7) {
   const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
@@ -50,13 +47,13 @@ function spawnBurstParticles(scene, x, y, z, color, count = 8, speed = 7) {
   }
 }
 
-const rainArrowGeo = new THREE.CylinderGeometry(0.05, 0.05, 2.2, 5);
+const rainArrowGeo = new THREE.CylinderGeometry(0.06, 0.06, 2.5, 5);
 function spawnFallingArrow(scene, x, z, color) {
   const mesh = new THREE.Mesh(rainArrowGeo, new THREE.MeshBasicMaterial({ color }));
-  mesh.position.set(x, 12 + Math.random() * 4, z);
+  mesh.position.set(x, 13 + Math.random() * 4, z);
   mesh.rotation.z = (Math.random() - 0.5) * 0.12;
   scene.add(mesh);
-  FallingArrows.push({ mesh, vy: -32 });
+  FallingArrows.push({ mesh, vy: -34 });
 }
 
 function updateParticles(scene, dt) {
@@ -82,9 +79,6 @@ function updateParticles(scene, dt) {
   }
 }
 
-// ============================================================================
-// BARRES DE VIE 3D
-// ============================================================================
 const hbLayer = document.getElementById('healthbars-layer');
 function createHPBarElement(cssClass, fillClass, label) {
   const wrap = document.createElement('div');
@@ -112,7 +106,7 @@ function updateHPBarPosition(hpUI, x, y, z, hp, maxHp, visible, camera) {
 }
 
 // ============================================================================
-// 9 BOTS 5v5 ARTICULÉS
+// 9 BOTS 5v5
 // ============================================================================
 function init5v5Bots(scene) {
   const roster = [
@@ -130,7 +124,7 @@ function init5v5Bots(scene) {
   roster.forEach((b, idx) => {
     const isSolis = b.faction === 'solis';
     const path = isSolis ? MapData.lanePaths[b.lane] : [...MapData.lanePaths[b.lane]].reverse();
-    const spawn = isSolis ? { x: -42 + (idx % 3) * 2, z: 42 - (idx % 3) * 2 } : { x: 42 - (idx % 3) * 2, z: -42 + (idx % 3) * 2 };
+    const spawn = isSolis ? { x: -58 + (idx % 3) * 2.5, z: 58 - (idx % 3) * 2.5 } : { x: 58 - (idx % 3) * 2.5, z: -58 + (idx % 3) * 2.5 };
     const built = buildChampionMesh(b.champId, b.faction);
     built.group.position.set(spawn.x, 0, spawn.z);
     scene.add(built.group);
@@ -166,8 +160,8 @@ function initJungleMobs(scene) {
 function spawnMinionWave(scene) {
   for (const lane of ['top', 'mid', 'bot']) {
     for (let i = 0; i < 3; i++) {
-      createMinion(scene, 'solis', lane, i * 2.2);
-      createMinion(scene, 'abyss', lane, i * 2.2);
+      createMinion(scene, 'solis', lane, i * 2.4);
+      createMinion(scene, 'abyss', lane, i * 2.4);
     }
   }
 }
@@ -177,24 +171,27 @@ function createMinion(scene, faction, lane, offset) {
   const path = isSolis ? MapData.lanePaths[lane] : [...MapData.lanePaths[lane]].reverse();
   const start = path[0], color = isSolis ? 0x38bdf8 : 0xf43f5e;
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true }));
+  const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true }));
   body.position.y = 0.95; body.scale.set(0.85, 1.25, 0.85); body.castShadow = true; g.add(body);
   const halo = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 16), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.6 }));
   halo.rotation.x = -Math.PI / 2; halo.position.y = 0.08; g.add(halo);
   const sx = start.x + (isSolis ? offset : -offset), sz = start.z + (isSolis ? -offset : offset);
   g.position.set(sx, 0, sz); scene.add(g);
-  Minions.push({ faction, lane, path, wpIndex: 1, x: sx, z: sz, r: 0.75, hp: 210, maxHp: 210, speed: 6.2, atkCd: 0, mesh: g, body, hpUI: createHPBarElement('minion-bar', isSolis ? 'fill-ally' : 'fill-enemy', null), alive: true });
+  Minions.push({ faction, lane, path, wpIndex: 1, x: sx, z: sz, r: 0.75, hp: 220, maxHp: 220, speed: 6.5, atkCd: 0, mesh: g, body, hpUI: createHPBarElement('minion-bar', isSolis ? 'fill-ally' : 'fill-enemy', null), alive: true });
 }
 
 function spawnProjectile(scene, opts) {
   const g = new THREE.Group();
   if (opts.isArrow) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 6), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8 }));
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.8, 6), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8 }));
     shaft.rotation.x = Math.PI / 2; g.add(shaft);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.65, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    tip.rotation.x = Math.PI / 2; tip.position.z = 1.3; g.add(tip);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.7, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    tip.rotation.x = Math.PI / 2; tip.position.z = 1.4; g.add(tip);
+    // Halo lumineux autour de la flèche pour la visibilité
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.4, 6), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8, transparent: true, opacity: 0.32 }));
+    glow.rotation.x = Math.PI / 2; g.add(glow);
   } else {
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(opts.radius || 0.38, 10, 10), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8 }));
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(opts.radius || 0.36, 10, 10), new THREE.MeshBasicMaterial({ color: opts.color || 0x38bdf8 }));
     g.add(orb);
   }
   g.position.set(opts.x, opts.y || 1.5, opts.z);
