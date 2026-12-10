@@ -250,6 +250,9 @@ function getAimDirection(range, customAim) {
 }
 
 function dealAoEDamage(cx, cz, radius, dmg, faction, owner, ccType = null, dmgType = 'magic') {
+  if (faction === 'abyss' && hero.alive && Math.hypot(hero.x - cx, hero.z - cz) <= radius) {
+    applyDamageToEntity(hero, dmg, faction, owner, false, dmgType);
+  }
   for (const b of Bots) {
     if (b.alive && b.faction !== faction && Math.hypot(b.x - cx, b.z - cz) <= radius) {
       applyDamageToEntity(b, dmg, faction, owner, false, dmgType);
@@ -452,7 +455,7 @@ function applyDamageToEntity(target, rawDmg, attackerFaction, owner = null, isCr
   }
 
   target.hp -= finalDmg;
-  if (target.isBot) target.hitFlash = 0.12;
+  if (target.isBot) { target.hitFlash = 0.12; if (target.recallTimer > 0) target.recallTimer = 0; }
   const pCol = dmgType === 'true' ? 0xffffff : (dmgType === 'magic' ? 0xc084fc : (isCrit ? 0xf59e0b : 0x38bdf8));
   spawnBurstParticles(scene, target.x, 1.4, target.z, pCol, isCrit ? 7 : 3, 5);
 
@@ -580,50 +583,221 @@ function updateCombat(dt) {
     updateHPBarPosition(m.hpUI, m.x, 2.0, m.z, m.hp, m.maxHp, m.alive, camera);
   }
 
+  // IA TACTIQUE V10 POUR LES 9 BOTS 5v5
   for (const b of Bots) {
     if (!b.alive) {
       b.respawnTimer -= dt;
-      if (b.respawnTimer <= 0) { b.alive = true; b.hp = b.maxHp; b.x = b.spawnX; b.z = b.spawnZ; b.wpIndex = 1; b.mesh.visible = true; }
-    } else {
-      b.atkCd = Math.max(0, b.atkCd - dt);
-      b.atkAnim = Math.max(0, b.atkAnim - dt);
-      b.stunTimer = Math.max(0, (b.stunTimer || 0) - dt);
-      b.slowTimer = Math.max(0, (b.slowTimer || 0) - dt);
+      if (b.respawnTimer <= 0) {
+        b.alive = true; b.hp = b.maxHp; b.x = b.spawnX; b.z = b.spawnZ;
+        b.wpIndex = 1; b.recallTimer = 0; b.mesh.visible = true;
+      }
+      updateHPBarPosition(b.hpUI, b.x, 3.2, b.z, b.hp, b.maxHp, false, camera);
+      continue;
+    }
 
-      if (b.hitFlash > 0) {
-        b.hitFlash -= dt;
-        b.parts.armorMat.emissive.setHex(b.hitFlash > 0 ? 0xffffff : 0x000000);
-        b.parts.armorMat.emissiveIntensity = b.hitFlash > 0 ? 0.85 : 0;
+    // Progression automatique de niveau des bots (toutes les 28s) pour rester dangereux
+    b.xpTimer += dt;
+    if (b.xpTimer >= 28 && b.lvl < 15) {
+      b.xpTimer = 0; b.lvl++;
+      b.maxHp += 75; b.hp = Math.min(b.maxHp, b.hp + 90);
+      b.atkDmg += 10; b.physDef += 3; b.magicDef += 2;
+    }
+
+    b.atkCd = Math.max(0, b.atkCd - dt);
+    b.atkAnim = Math.max(0, b.atkAnim - dt);
+    b.s1Cd = Math.max(0, b.s1Cd - dt);
+    b.s2Cd = Math.max(0, b.s2Cd - dt);
+    b.s3Cd = Math.max(0, b.s3Cd - dt);
+    b.stunTimer = Math.max(0, b.stunTimer - dt);
+    b.slowTimer = Math.max(0, b.slowTimer - dt);
+    b.strafeTimer -= dt;
+    if (b.strafeTimer <= 0) { b.strafeDir *= -1; b.strafeTimer = 1.1 + Math.random() * 1.4; }
+
+    if (b.hitFlash > 0) {
+      b.hitFlash -= dt;
+      b.parts.armorMat.emissive.setHex(b.hitFlash > 0 ? 0xffffff : 0x000000);
+      b.parts.armorMat.emissiveIntensity = b.hitFlash > 0 ? 0.85 : 0;
+    }
+
+    // Régénération rapide à la base
+    const basePos = b.faction === 'solis' ? MapData.solisBase : MapData.abyssBase;
+    if (Math.hypot(b.x - basePos.x, b.z - basePos.z) < 11) {
+      b.hp = Math.min(b.maxHp, b.hp + 180 * dt);
+    }
+
+    b.isMoving = false;
+    const curSpeed = b.slowTimer > 0 ? b.speed * 0.55 : b.speed;
+
+    if (b.stunTimer <= 0) {
+      // 1. Vérifie si le bot est en danger sous une tourelle ennemie sans sbire allié
+      let dangerTurret = null;
+      for (const st of MapData.structures) {
+        if (st.alive && st.type === 'turret' && st.faction !== b.faction) {
+          if (Math.hypot(b.x - st.x, b.z - st.z) <= st.range + 1.5) {
+            const hasAlliedMinion = Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range);
+            if (!hasAlliedMinion) { dangerTurret = st; break; }
+          }
+        }
       }
 
-      b.isMoving = false;
-      const curSpeed = b.slowTimer > 0 ? b.speed * 0.55 : b.speed;
+      // 2. Vérifie si le bot est dans une zone AoE ennemie (Pluie de Flèches)
+      let dangerAoE = null;
+      for (const z of AoEZones) {
+        if (z.faction !== b.faction && Math.hypot(b.x - z.x, b.z - z.z) <= z.r + 1.0) {
+          dangerAoE = z; break;
+        }
+      }
 
-      if (b.stunTimer <= 0) {
-        if (b.hp < b.maxHp * 0.25) {
-          const dx = b.spawnX - b.x, dz = b.spawnZ - b.z, d = Math.hypot(dx, dz) || 1;
-          b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt; b.isMoving = true;
-          if (d < 6) b.hp = Math.min(b.maxHp, b.hp + 120 * dt);
+      // 3. Vérifie si un champion ennemi est très proche
+      const nearestEnemyChamp = (b.faction === 'abyss' && hero.alive && !hero.inBrush && Math.hypot(hero.x - b.x, hero.z - b.z) < 18)
+        ? hero
+        : Bots.find(o => o.alive && o.faction !== b.faction && Math.hypot(o.x - b.x, o.z - b.z) < 18);
+
+      // === ÉTAT A : RAPPEL (RECALL) EN COURS ===
+      if (b.recallTimer > 0) {
+        b.recallTimer -= dt;
+        if (Math.random() < 0.35) spawnBurstParticles(scene, b.x, 0.5, b.z, 0x22d3ee, 1, 3);
+        if (b.recallTimer <= 0) {
+          b.x = b.spawnX; b.z = b.spawnZ; b.hp = b.maxHp; b.wpIndex = 1;
+          spawnRingVFX(b.x, b.z, 4, 0x38bdf8, 0.5);
+        }
+      }
+      // === ÉTAT B : FUITE TOURELLE OU ZONE AoE ===
+      else if (dangerTurret) {
+        const dx = b.x - dangerTurret.x, dz = b.z - dangerTurret.z, d = Math.hypot(dx, dz) || 1;
+        b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
+        b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
+      } else if (dangerAoE) {
+        const dx = b.x - dangerAoE.x, dz = b.z - dangerAoE.z, d = Math.hypot(dx, dz) || 1;
+        b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
+        b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
+      }
+      // === ÉTAT C : PV BAS (< 30%) -> SE METTRE À L'ABRI PUIS FAIRE RAPPEL (RECALL) ===
+      else if (b.hp < b.maxHp * 0.30) {
+        const distToEnemy = nearestEnemyChamp ? Math.hypot(nearestEnemyChamp.x - b.x, nearestEnemyChamp.z - b.z) : 999;
+        const distToBase = Math.hypot(b.x - basePos.x, b.z - basePos.z);
+        if (distToBase < 12) {
+          // Déjà à la base, attend de régénérer
+        } else if (distToEnemy > 15) {
+          // En sécurité -> lance un vrai Rappel (3 secondes) !
+          b.recallTimer = 3.0;
+          spawnRingVFX(b.x, b.z, 3.0, 0x22d3ee, 0.7);
+          spawnFloatingText(b.x, 3.4, b.z, '🌀 RAPPEL', '#67e8f9', camera);
         } else {
-          const target = findSmartTarget(b.x, b.z, b.faction, 16);
-          if (target) {
-            const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz) || 1;
-            b.mesh.rotation.y = Math.atan2(dx, dz);
-            if (d > b.atkRange) { b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt; b.isMoving = true; }
-            else if (b.atkCd <= 0) {
-              b.atkCd = 1.05; b.atkAnim = 0.28;
-              spawnProjectile(scene, { x: b.x, z: b.z, vx: (dx / d) * 28, vz: (dz / d) * 28, faction: b.faction, owner: b, dmg: b.atkDmg, isArrow: b.champId === 'aeryn', color: b.faction === 'solis' ? 0x38bdf8 : 0xa855f7, life: 0.62 });
+          // Trop près d'un ennemi -> recule vers la base
+          const dx = basePos.x - b.x, dz = basePos.z - b.z, d = Math.hypot(dx, dz) || 1;
+          b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
+          b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
+        }
+      }
+      // === ÉTAT D : COMBAT TACTIQUE (SORTS + KITING + STRAFE) ===
+      else {
+        const target = findSmartTarget(b.x, b.z, b.faction, 18);
+        if (target) {
+          const dx = target.x - b.x, dz = target.z - b.z, d = Math.hypot(dx, dz) || 1;
+          const nx = dx / d, nz = dz / d;
+          b.mesh.rotation.y = Math.atan2(nx, nz);
+
+          // Utilisation intelligente des 3 COMPÉTENCES selon le champion !
+          const isChampTarget = target.isPlayer || target.isBot;
+          if (b.champId === 'aeryn') {
+            // Ultime Salve si ennemi proche ou faible
+            if (b.s3Cd <= 0 && isChampTarget && d < 14) {
+              b.s3Cd = 15; b.atkAnim = 0.4;
+              const baseAng = Math.atan2(nx, nz);
+              for (let k = -2; k <= 2; k++) {
+                const a = baseAng + k * 0.16;
+                spawnProjectile(scene, { x: b.x, z: b.z, vx: Math.sin(a) * 42, vz: Math.cos(a) * 42, faction: b.faction, owner: b, dmg: b.atkDmg * 1.4, dmgType: 'true', isArrow: true, pierce: true, color: 0xf5c542, radius: 1.1, life: 0.7 });
+              }
+              b.x -= nx * 3.5; b.z -= nz * 3.5;
+            } else if (b.s1Cd <= 0 && d < 17) {
+              b.s1Cd = 5.5; b.atkAnim = 0.3;
+              spawnProjectile(scene, { x: b.x + nx, z: b.z + nz, vx: nx * 46, vz: nz * 46, faction: b.faction, owner: b, dmg: b.atkDmg * 1.8, dmgType: 'physical', isArrow: true, pierce: true, color: 0x22d3ee, radius: 1.2, life: 0.7 });
+            } else if (b.s2Cd <= 0 && isChampTarget && d < 14) {
+              b.s2Cd = 8.5; b.atkAnim = 0.3;
+              spawnArrowRain(scene, target.x, target.z, b.faction, Math.round(b.atkDmg * 0.55), b);
             }
-          } else {
-            const wp = b.path[b.wpIndex];
-            if (wp) {
-              const dx = wp.x - b.x, dz = wp.z - b.z, d = Math.hypot(dx, dz);
-              if (d < 3.5 && b.wpIndex < b.path.length - 1) b.wpIndex++;
-              else if (d > 0.1) { b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt; b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true; }
+          } else if (b.champId === 'vaelen') {
+            if (b.s3Cd <= 0 && b.hp < b.maxHp * 0.55 && d < 9) {
+              b.s3Cd = 16; b.atkAnim = 0.4; b.hp = Math.min(b.maxHp, b.hp + 260);
+              spawnRingVFX(b.x, b.z, 8.5, 0xf59e0b, 0.55);
+              dealAoEDamage(b.x, b.z, 8.5, b.atkDmg * 2.1, b.faction, b, 'stun', 'magic');
+            } else if (b.s1Cd <= 0 && d < 10 && d > 3.5) {
+              b.s1Cd = 6.0; b.atkAnim = 0.35;
+              b.x += nx * Math.min(7.5, d - 1.5); b.z += nz * Math.min(7.5, d - 1.5);
+              spawnRingVFX(b.x, b.z, 4.8, 0x38bdf8, 0.35);
+              dealAoEDamage(b.x, b.z, 4.8, b.atkDmg * 1.5, b.faction, b, 'stun', 'physical');
+            } else if (b.s2Cd <= 0 && d < 6.5) {
+              b.s2Cd = 7.0; b.atkAnim = 0.3;
+              spawnRingVFX(b.x, b.z, 6.2, 0xf5c542, 0.4);
+              dealAoEDamage(b.x, b.z, 6.2, b.atkDmg * 1.6, b.faction, b, 'slow', 'magic');
+            }
+          } else if (b.champId === 'nyx') {
+            if (b.s3Cd <= 0 && isChampTarget && d < 11 && target.hp < target.maxHp * 0.6) {
+              b.s3Cd = 14; b.atkAnim = 0.4;
+              b.x += nx * Math.min(9.5, d - 1); b.z += nz * Math.min(9.5, d - 1);
+              spawnRingVFX(b.x, b.z, 6.8, 0xf43f5e, 0.45);
+              dealAoEDamage(b.x, b.z, 6.8, b.atkDmg * 2.2, b.faction, b, null, 'true');
+            } else if (b.s1Cd <= 0 && d < 11 && d > 4) {
+              b.s1Cd = 5.0; b.atkAnim = 0.3;
+              b.x += nx * Math.min(8.5, d - 1.2); b.z += nz * Math.min(8.5, d - 1.2);
+              spawnRingVFX(b.x, b.z, 4.2, 0xe879f9, 0.3);
+              dealAoEDamage(b.x, b.z, 4.5, b.atkDmg * 1.7, b.faction, b, null, 'magic');
+            } else if (b.s2Cd <= 0 && d < 5.8) {
+              b.s2Cd = 6.0; b.atkAnim = 0.3;
+              spawnRingVFX(b.x, b.z, 5.5, 0xa855f7, 0.35);
+              dealAoEDamage(b.x, b.z, 5.5, b.atkDmg * 1.8, b.faction, b, null, 'physical');
+            }
+          }
+
+          // Placement & Kiting : les tireurs reculent si on les colle, et strafent en combat !
+          if (d > b.atkRange * 0.92) {
+            // Vérifie avant d'avancer qu'il ne fonce pas sous une tourelle ennemie vide
+            const nextX = b.x + nx * curSpeed * dt, nextZ = b.z + nz * curSpeed * dt;
+            const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
+            if (!wouldDive) { b.x = nextX; b.z = nextZ; b.isMoving = true; }
+          } else if (b.champId === 'aeryn' && isChampTarget && d < 7.5) {
+            // Kiting : recule tout en tirant
+            b.x -= nx * curSpeed * 0.85 * dt; b.z -= nz * curSpeed * 0.85 * dt; b.isMoving = true;
+          } else if (isChampTarget) {
+            // Strafe latéral en duel
+            b.x += (-nz * b.strafeDir) * curSpeed * 0.45 * dt;
+            b.z += (nx * b.strafeDir) * curSpeed * 0.45 * dt;
+            b.isMoving = true;
+          }
+
+          // Attaque de base
+          if (d <= b.atkRange + 1.0 && b.atkCd <= 0) {
+            b.atkCd = b.champId === 'aeryn' ? 0.65 : 0.85;
+            b.atkAnim = 0.28;
+            if (b.champId === 'aeryn') {
+              spawnProjectile(scene, { x: b.x + nx, z: b.z + nz, vx: nx * 34, vz: nz * 34, faction: b.faction, owner: b, dmg: b.atkDmg, dmgType: 'physical', isArrow: true, color: b.faction === 'solis' ? 0x38bdf8 : 0xf43f5e, life: 0.55 });
+            } else {
+              spawnRingVFX(b.x + nx * 1.8, b.z + nz * 1.8, 2.4, b.faction === 'solis' ? 0x38bdf8 : 0xe879f9, 0.2);
+              applyDamageToEntity(target, b.atkDmg, b.faction, b, false, 'physical');
+            }
+          }
+        } else {
+          // === ÉTAT E : AVANCÉE SUR LA VOIE (LANING) ===
+          const wp = b.path[b.wpIndex];
+          if (wp) {
+            const dx = wp.x - b.x, dz = wp.z - b.z, d = Math.hypot(dx, dz);
+            if (d < 4.0 && b.wpIndex < b.path.length - 1) b.wpIndex++;
+            else if (d > 0.1) {
+              const nextX = b.x + (dx / d) * curSpeed * dt, nextZ = b.z + (dz / d) * curSpeed * dt;
+              const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
+              if (!wouldDive) { b.x = nextX; b.z = nextZ; b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true; }
             }
           }
         }
       }
+
+      // Collisions murs & structures pour les bots (ne traversent plus les rochers !)
+      b.x = Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, b.x));
+      b.z = Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, b.z));
+      for (const w of MapData.walls) { const dx = b.x - w.x, dz = b.z - w.z, d = Math.hypot(dx, dz), minD = w.r + b.r; if (d < minD && d > 0.001) { b.x = w.x + (dx / d) * minD; b.z = w.z + (dz / d) * minD; } }
+      for (const st of MapData.structures) { if (!st.alive) continue; const dx = b.x - st.x, dz = b.z - st.z, d = Math.hypot(dx, dz), minD = st.r + b.r; if (d < minD && d > 0.001) { b.x = st.x + (dx / d) * minD; b.z = st.z + (dz / d) * minD; } }
+
       b.mesh.position.set(b.x, 0, b.z);
       animateChampion(b.parts, b.isMoving, false, b.atkAnim, time);
     }

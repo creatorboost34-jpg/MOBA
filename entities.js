@@ -133,9 +133,15 @@ function init5v5Bots(scene) {
     Bots.push({
       isBot: true, name: b.name, champId: b.champId, faction: b.faction, lane: b.lane,
       path, wpIndex: 1, x: spawn.x, z: spawn.z, spawnX: spawn.x, spawnZ: spawn.z,
-      r: 1.0, hp: cfg.hp, maxHp: cfg.hp, speed: cfg.speed * 0.72,
-      atkRange: Math.max(6.5, cfg.atkRange * 0.8), atkDmg: cfg.atkDmg * 0.62,
-      atkCd: 0, atkAnim: 0, hitFlash: 0, isMoving: false, kills: 0, deaths: 0, respawnTimer: 0, alive: true,
+      r: 1.0, hp: cfg.hp, maxHp: cfg.hp, physDef: cfg.physDef, magicDef: cfg.magicDef,
+      speed: cfg.speed * 0.86,
+      atkRange: cfg.atkRange, atkDmg: cfg.atkDmg * 0.85,
+      atkCd: 0, atkAnim: 0, hitFlash: 0, isMoving: false,
+      s1Cd: 2 + Math.random() * 2, s2Cd: 4 + Math.random() * 2, s3Cd: 10 + Math.random() * 4,
+      recallTimer: 0, stunTimer: 0, slowTimer: 0,
+      strafeDir: Math.random() > 0.5 ? 1 : -1, strafeTimer: 1.5,
+      lvl: 1, xpTimer: 0,
+      kills: 0, deaths: 0, respawnTimer: 0, alive: true,
       mesh: built.group, parts: built.parts,
       hpUI: createHPBarElement('hero-bar', isSolis ? 'fill-ally' : 'fill-enemy', b.name)
     });
