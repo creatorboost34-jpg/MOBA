@@ -1,10 +1,10 @@
 // ============================================================================
-// controls.js — V6 : Vrai Drag-to-Aim MLBB + Zone Annuler + Attaque Continue
+// controls.js — V10 : Joystick Flottant (apparaît sous le pouce) + Drag-to-Aim + Upgrades
 // ============================================================================
 const InputState = {
   moveX: 0, moveY: 0, keys: {},
   attackHeld: false,
-  aimingSkill: null, // 's1' | 's2' | 's3' | null
+  aimingSkill: null,
   aimDirX: 0, aimDirZ: 0, aimMag: 0,
   aimCancelled: false
 };
@@ -25,14 +25,24 @@ function requestGameFullscreen() {
 }
 
 function initControls(callbacks) {
-  const zone = document.getElementById('joystick-zone');
+  const touchArea = document.getElementById('joystick-touch-area');
+  const joyBase = document.getElementById('joystick-base');
   const knob = document.getElementById('joystick-knob');
   const cancelZone = document.getElementById('cancel-skill-zone');
   const aimPad = document.getElementById('skill-aim-pad');
   const aimKnob = document.getElementById('skill-aim-knob');
 
   const maxDist = 42;
-  let activeTouchId = null, isMouseDown = false, centerX = 0, centerY = 0;
+  let activeTouchId = null, isMouseDown = false, centerX = 88, centerY = window.innerHeight - 88;
+
+  function placeJoystick(x, y) {
+    centerX = x; centerY = y;
+    joyBase.style.left = `${x}px`;
+    joyBase.style.top = `${y}px`;
+    joyBase.style.bottom = 'auto';
+    joyBase.style.transform = 'translate(-50%, -50%)';
+    joyBase.classList.remove('idle');
+  }
 
   function updateJoystick(clientX, clientY) {
     const dx = clientX - centerX, dy = clientY - centerY;
@@ -43,37 +53,44 @@ function initControls(callbacks) {
     if (dist > 4) { InputState.moveX = kx / maxDist; InputState.moveY = ky / maxDist; }
     else { InputState.moveX = 0; InputState.moveY = 0; }
   }
+
   function resetJoystick() {
     knob.style.transform = 'translate(0px, 0px)';
+    joyBase.style.left = '88px';
+    joyBase.style.top = 'auto';
+    joyBase.style.bottom = '88px';
+    joyBase.style.transform = 'translate(-50%, 50%)';
+    joyBase.classList.add('idle');
     InputState.moveX = 0; InputState.moveY = 0; activeTouchId = null; isMouseDown = false;
   }
 
-  zone.addEventListener('touchstart', e => {
+  // Joystick Flottant Tactile (apparaît là où le pouce gauche touche)
+  touchArea.addEventListener('touchstart', e => {
     e.preventDefault();
-    const t = e.changedTouches[0]; activeTouchId = t.identifier;
-    const rect = zone.getBoundingClientRect();
-    centerX = rect.left + rect.width / 2; centerY = rect.top + rect.height / 2;
+    const t = e.changedTouches[0];
+    activeTouchId = t.identifier;
+    placeJoystick(t.clientX, t.clientY);
     updateJoystick(t.clientX, t.clientY);
   }, { passive: false });
+
   window.addEventListener('touchmove', e => {
     if (activeTouchId !== null) for (const t of e.changedTouches) if (t.identifier === activeTouchId) updateJoystick(t.clientX, t.clientY);
   }, { passive: true });
+
   window.addEventListener('touchend', e => {
     for (const t of e.changedTouches) if (t.identifier === activeTouchId) resetJoystick();
   });
 
-  zone.addEventListener('mousedown', e => {
+  // Souris PC
+  touchArea.addEventListener('mousedown', e => {
     isMouseDown = true;
-    const rect = zone.getBoundingClientRect();
-    centerX = rect.left + rect.width / 2; centerY = rect.top + rect.height / 2;
+    placeJoystick(e.clientX, e.clientY);
     updateJoystick(e.clientX, e.clientY);
   });
   window.addEventListener('mousemove', e => { if (isMouseDown) updateJoystick(e.clientX, e.clientY); });
   window.addEventListener('mouseup', () => { if (isMouseDown) resetJoystick(); });
 
-  // ==========================================================================
-  // VRAI DRAG-TO-AIM MLBB (Mini-joystick visuel + Zone Annuler rouge)
-  // ==========================================================================
+  // DRAG-TO-AIM SUR LES 3 SORTS
   function bindAimableSkill(btnId, skillKey, castFn) {
     const btn = document.getElementById(btnId);
     let touchId = null, mouseAim = false, sx = 0, sy = 0;
@@ -81,61 +98,35 @@ function initControls(callbacks) {
 
     function startAim() {
       const rect = btn.getBoundingClientRect();
-      sx = rect.left + rect.width / 2;
-      sy = rect.top + rect.height / 2;
-      InputState.aimingSkill = skillKey;
-      InputState.aimMag = 0;
-      InputState.aimCancelled = false;
+      sx = rect.left + rect.width / 2; sy = rect.top + rect.height / 2;
+      InputState.aimingSkill = skillKey; InputState.aimMag = 0; InputState.aimCancelled = false;
       btn.classList.add('aiming');
-
-      // Affiche la zone Annuler + le mini-joystick autour du bouton
-      cancelZone.classList.remove('hidden');
-      cancelZone.classList.remove('hover-cancel');
+      cancelZone.classList.remove('hidden', 'hover-cancel');
       aimPad.classList.remove('hidden');
-      aimPad.style.left = `${sx}px`;
-      aimPad.style.top = `${sy}px`;
+      aimPad.style.left = `${sx}px`; aimPad.style.top = `${sy}px`;
       aimKnob.style.transform = 'translate(0px, 0px)';
     }
-
     function moveAim(x, y) {
-      // Vérifie si le doigt est sur le bouton rouge "Annuler"
       const cRect = cancelZone.getBoundingClientRect();
       const inCancel = x >= cRect.left - 14 && x <= cRect.right + 14 && y >= cRect.top - 14 && y <= cRect.bottom + 14;
       InputState.aimCancelled = inCancel;
       cancelZone.classList.toggle('hover-cancel', inCancel);
 
-      const dx = x - sx, dy = y - sy;
-      const dist = Math.hypot(dx, dy);
-      const clamped = Math.min(dist, aimMax);
+      const dx = x - sx, dy = y - sy, dist = Math.hypot(dx, dy), clamped = Math.min(dist, aimMax);
       if (dist > 6) {
         const nx = dx / dist, ny = dy / dist;
-        InputState.aimDirX = nx;
-        InputState.aimDirZ = ny;
-        InputState.aimMag = clamped / aimMax;
+        InputState.aimDirX = nx; InputState.aimDirZ = ny; InputState.aimMag = clamped / aimMax;
         aimKnob.style.transform = `translate(${nx * clamped}px, ${ny * clamped}px)`;
-      } else {
-        InputState.aimMag = 0;
-        aimKnob.style.transform = 'translate(0px, 0px)';
-      }
+      } else { InputState.aimMag = 0; aimKnob.style.transform = 'translate(0px, 0px)'; }
     }
-
     function endAim() {
       btn.classList.remove('aiming');
-      cancelZone.classList.add('hidden');
-      cancelZone.classList.remove('hover-cancel');
+      cancelZone.classList.add('hidden'); cancelZone.classList.remove('hover-cancel');
       aimPad.classList.add('hidden');
-
       const wasCancelled = InputState.aimCancelled;
-      const customAim = InputState.aimMag > 0.14
-        ? { dx: InputState.aimDirX, dz: InputState.aimDirZ, mag: InputState.aimMag }
-        : null;
-
-      InputState.aimingSkill = null;
-      InputState.aimMag = 0;
-      InputState.aimCancelled = false;
-      touchId = null;
-      mouseAim = false;
-
+      const customAim = InputState.aimMag > 0.14 ? { dx: InputState.aimDirX, dz: InputState.aimDirZ, mag: InputState.aimMag } : null;
+      InputState.aimingSkill = null; InputState.aimMag = 0; InputState.aimCancelled = false;
+      touchId = null; mouseAim = false;
       if (!wasCancelled) castFn(customAim);
     }
 
@@ -152,7 +143,7 @@ function initControls(callbacks) {
   bindAimableSkill('btn-s2', 's2', callbacks.onSkill2);
   bindAimableSkill('btn-s3', 's3', callbacks.onSkill3);
 
-  // Bouton Attaque de base : maintenable pour attaquer en continu !
+  // Bouton Attaque Continue
   const atkBtn = document.getElementById('btn-attack');
   atkBtn.addEventListener('touchstart', e => { e.preventDefault(); InputState.attackHeld = true; atkBtn.classList.add('pressing'); callbacks.onAttack(); }, { passive: false });
   atkBtn.addEventListener('touchend', () => { InputState.attackHeld = false; atkBtn.classList.remove('pressing'); });
@@ -168,8 +159,12 @@ function initControls(callbacks) {
   bindBtn('btn-recall', callbacks.onRecall);
   bindBtn('btn-regen', callbacks.onRegen);
   bindBtn('btn-flicker', callbacks.onFlicker);
+  bindBtn('btn-up-s1', () => callbacks.onUpgrade('s1'));
+  bindBtn('btn-up-s2', () => callbacks.onUpgrade('s2'));
+  bindBtn('btn-up-s3', () => callbacks.onUpgrade('s3'));
+  bindBtn('btn-ping-atk', () => callbacks.onPing('atk'));
+  bindBtn('btn-ping-ret', () => callbacks.onPing('ret'));
 
-  // Clavier PC
   window.addEventListener('keydown', e => {
     const k = e.key.toLowerCase();
     InputState.keys[k] = true;

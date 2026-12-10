@@ -1,5 +1,5 @@
 // ============================================================================
-// audio.js — Synthétiseur Web Audio (SFX sans fichier externe)
+// audio.js — V10 : Synthétiseur Web Audio Complet (Multi-Kills, Upgrade, Death, Ping)
 // ============================================================================
 const SoundFX = {
   ctx: null,
@@ -44,5 +44,12 @@ const SoundFX = {
     this.tone(440, 660, 0.14, 'triangle', 0.12);
     setTimeout(() => this.tone(660, 880, 0.2, 'triangle', 0.12), 110);
   },
-  kill() { this.tone(520, 1040, 0.24, 'sawtooth', 0.11); }
+  upgrade() { this.tone(880, 1320, 0.12, 'sine', 0.11); },
+  kill() { this.tone(520, 1040, 0.24, 'sawtooth', 0.11); },
+  multiKill() {
+    this.tone(520, 780, 0.14, 'sawtooth', 0.12);
+    setTimeout(() => this.tone(780, 1180, 0.22, 'sawtooth', 0.13), 120);
+  },
+  death() { this.tone(260, 90, 0.45, 'sawtooth', 0.12); },
+  ping() { this.tone(1100, 1100, 0.1, 'sine', 0.11); }
 };
