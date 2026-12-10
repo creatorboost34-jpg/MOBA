@@ -5,11 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>FRACTURE — Arène de Convergence (V10)</title>
-  <link rel="stylesheet" href="style.css?v=10" />
+  <title>FRACTURE — Arène de Convergence (V11)</title>
+  <link rel="stylesheet" href="style.css?v=11" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
+  <div id="debug-err" style="display:none;position:fixed;top:0;left:0;right:0;background:rgba(185,28,28,0.95);color:#fff;font-size:11px;padding:8px;z-index:9999;font-family:monospace;white-space:pre-wrap;"></div>
+  <script>
+    window.onerror = function(msg, src, line, col) {
+      var d = document.getElementById('debug-err');
+      if (d) { d.style.display = 'block'; d.textContent += 'ERR: ' + msg + ' (' + (src||'').split('/').pop() + ':' + line + ')\n'; }
+    };
+  </script>
   <div id="canvas-container"></div>
   <div id="healthbars-layer"></div>
   <div id="floating-layer"></div>
@@ -36,7 +43,7 @@
   <div id="start-overlay">
     <div class="draft-card">
       <div class="start-logo">FRACTURE</div>
-      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5 • V10</div>
+      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5 • V11</div>
 
       <div class="champ-select-grid" id="champ-select-grid">
         <div class="champ-card selected" data-champ="aeryn">
@@ -245,13 +252,13 @@
     </button>
   </div>
 
-  <!-- Scripts modulaires avec cache-busting ?v=10 -->
-  <script src="audio.js?v=10"></script>
-  <script src="champions.js?v=10"></script>
-  <script src="shop.js?v=10"></script>
-  <script src="map.js?v=10"></script>
-  <script src="controls.js?v=10"></script>
-  <script src="entities.js?v=10"></script>
-  <script src="main.js?v=10"></script>
+  <!-- Scripts modulaires avec cache-busting ?v=11 -->
+  <script src="audio.js?v=11"></script>
+  <script src="champions.js?v=11"></script>
+  <script src="shop.js?v=11"></script>
+  <script src="map.js?v=11"></script>
+  <script src="controls.js?v=11"></script>
+  <script src="entities.js?v=11"></script>
+  <script src="main.js?v=11"></script>
 </body>
 </html>
