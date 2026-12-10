@@ -138,7 +138,7 @@ function init5v5Bots(scene) {
       atkRange: cfg.atkRange, atkDmg: cfg.atkDmg * 0.85,
       atkCd: 0, atkAnim: 0, hitFlash: 0, isMoving: false,
       s1Cd: 2 + Math.random() * 2, s2Cd: 4 + Math.random() * 2, s3Cd: 10 + Math.random() * 4,
-      recallTimer: 0, stunTimer: 0, slowTimer: 0,
+      recallTimer: 0, fleeTimer: 0, stunTimer: 0, slowTimer: 0,
       strafeDir: Math.random() > 0.5 ? 1 : -1, strafeTimer: 1.5,
       lvl: 1, xpTimer: 0,
       kills: 0, deaths: 0, respawnTimer: 0, alive: true,
@@ -183,7 +183,7 @@ function createMinion(scene, faction, lane, offset) {
   halo.rotation.x = -Math.PI / 2; halo.position.y = 0.08; g.add(halo);
   const sx = start.x + (isSolis ? offset : -offset), sz = start.z + (isSolis ? -offset : offset);
   g.position.set(sx, 0, sz); scene.add(g);
-  Minions.push({ faction, lane, path, wpIndex: 1, x: sx, z: sz, r: 0.75, hp: 220, maxHp: 220, speed: 6.5, atkCd: 0, mesh: g, body, hpUI: createHPBarElement('minion-bar', isSolis ? 'fill-ally' : 'fill-enemy', null), alive: true });
+  Minions.push({ faction, lane, path, wpIndex: 1, x: sx, z: sz, r: 0.75, hp: 220, maxHp: 220, speed: 5.0, atkCd: 0, mesh: g, body, hpUI: createHPBarElement('minion-bar', isSolis ? 'fill-ally' : 'fill-enemy', null), alive: true });
 }
 
 function spawnProjectile(scene, opts) {

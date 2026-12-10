@@ -90,7 +90,7 @@ const MANA_COSTS = { s1: 40, s2: 55, s3: 90 };
 const hero = {
   isPlayer: true, champId: 'aeryn', name: 'Aeryn', faction: 'solis',
   x: -56, z: 56, rotY: Math.PI * 0.75, targetRotY: Math.PI * 0.75, radius: 1.0,
-  speed: 14.0, atkRange: 13.8, atkDmg: 68, atkInterval: 0.40, atkCd: 0, atkAnim: 0,
+  speed: 9.6, atkRange: 13.8, atkDmg: 68, atkInterval: 0.40, atkCd: 0, atkAnim: 0,
   lifesteal: 0, critChance: 0.12,
   hp: 640, maxHp: 640, mp: 400, maxMp: 400, physDef: 18, magicDef: 15,
   lvl: 1, xp: 0, xpNext: 100, gold: 0,
@@ -127,7 +127,7 @@ function setupPlayerChampion(champId) {
   hero.champId = champId; hero.name = cfg.name;
   hero.hp = cfg.hp; hero.maxHp = cfg.hp; hero.physDef = cfg.physDef; hero.magicDef = cfg.magicDef;
   hero.mp = 400; hero.maxMp = 400;
-  hero.speed = cfg.speed + 0.6; hero.atkRange = cfg.atkRange;
+  hero.speed = cfg.speed; hero.atkRange = cfg.atkRange;
   hero.atkDmg = cfg.atkDmg; hero.atkInterval = cfg.atkInterval;
 
   if (heroGroup) scene.remove(heroGroup);
@@ -489,10 +489,23 @@ function applyDamageToEntity(target, rawDmg, attackerFaction, owner = null, isCr
     if (!hasMinions) {
       finalDmg *= 0.30;
     }
-    // Bouclier d'Éther sur les tourelles T1 pendant les 3 premières minutes (-45% dégâts + bonus Or)
-    if (target.type === 'turret' && target.hasShield) {
-      finalDmg *= 0.55;
-      if (owner && owner.isPlayer) grantReward(6, 0);
+    // Bouclier d'Énergie MLBB sur les tourelles T1 (1200 PV = 4 plaques d'or de 300 PV, -50% dégâts pendant 5 min)
+    if (target.type === 'turret' && target.shieldHp > 0) {
+      finalDmg *= 0.50;
+      target.shieldHp = Math.max(0, target.shieldHp - finalDmg);
+      const newPlatesBroken = Math.floor((target.maxShieldHp - target.shieldHp) / 300);
+      if (newPlatesBroken > target.platesBroken) {
+        const diffPlates = newPlatesBroken - target.platesBroken;
+        target.platesBroken = newPlatesBroken;
+        if (owner && owner.isPlayer) {
+          grantReward(50 * diffPlates, 0);
+          spawnFloatingText(target.x, 5.2, target.z, `+${50 * diffPlates} 🪙 PLAQUE !`, '#fde047', camera);
+        }
+      }
+      if (target.shieldHp <= 0 && target.shieldMesh) {
+        target.shieldMesh.visible = false;
+        if (owner && owner.isPlayer) announceBanner('🪙 BOUCLIER DE TOURELLE BRISÉ !', 'Bonus d'or récupéré !');
+      }
     }
   }
 
@@ -704,29 +717,28 @@ function updateCombat(dt) {
           spawnRingVFX(b.x, b.z, 4, 0x38bdf8, 0.5);
         }
       }
-      // === ÉTAT B : FUITE TOURELLE OU ZONE AoE ===
-      else if (dangerTurret) {
-        const dx = b.x - dangerTurret.x, dz = b.z - dangerTurret.z, d = Math.hypot(dx, dz) || 1;
-        b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
-        b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
-      } else if (dangerAoE) {
-        const dx = b.x - dangerAoE.x, dz = b.z - dangerAoE.z, d = Math.hypot(dx, dz) || 1;
+      // === ÉTAT B : FUITE TOURELLE OU ZONE AoE (avec hystérésis fleeTimer pour ne JAMAIS trembler !) ===
+      else if (dangerTurret || dangerAoE || b.fleeTimer > 0) {
+        if (dangerTurret || dangerAoE) b.fleeTimer = Math.max(b.fleeTimer, 0.9);
+        b.fleeTimer = Math.max(0, b.fleeTimer - dt);
+        const dx = basePos.x - b.x, dz = basePos.z - b.z, d = Math.hypot(dx, dz) || 1;
         b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
         b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
       }
-      // === ÉTAT C : PV BAS (< 30%) -> SE METTRE À L'ABRI PUIS FAIRE RAPPEL (RECALL) ===
+      // === ÉTAT C : PV BAS (< 30%) -> RECULE DANS SON PROPRE CAMP AVANT DE FAIRE RAPPEL ===
       else if (b.hp < b.maxHp * 0.30) {
         const distToEnemy = nearestEnemyChamp ? Math.hypot(nearestEnemyChamp.x - b.x, nearestEnemyChamp.z - b.z) : 999;
         const distToBase = Math.hypot(b.x - basePos.x, b.z - basePos.z);
+        const inOwnTerritory = b.faction === 'solis' ? (b.x - b.z < -25) : (b.x - b.z > 25);
         if (distToBase < 12) {
           // Déjà à la base, attend de régénérer
-        } else if (distToEnemy > 15) {
-          // En sécurité -> lance un vrai Rappel (3 secondes) !
+        } else if (inOwnTerritory && distToEnemy > 22) {
+          // En sécurité dans son propre camp -> lance un vrai Rappel (3 secondes) !
           b.recallTimer = 3.0;
           spawnRingVFX(b.x, b.z, 3.0, 0x22d3ee, 0.7);
           spawnFloatingText(b.x, 3.4, b.z, '🌀 RAPPEL', '#67e8f9', camera);
         } else {
-          // Trop près d'un ennemi -> recule vers la base
+          // Recule vers sa base avant de rappeler
           const dx = basePos.x - b.x, dz = basePos.z - b.z, d = Math.hypot(dx, dz) || 1;
           b.x += (dx / d) * curSpeed * dt; b.z += (dz / d) * curSpeed * dt;
           b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true;
@@ -796,7 +808,7 @@ function updateCombat(dt) {
           if (d > b.atkRange * 0.92) {
             // Vérifie avant d'avancer qu'il ne fonce pas sous une tourelle ennemie vide
             const nextX = b.x + nx * curSpeed * dt, nextZ = b.z + nz * curSpeed * dt;
-            const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
+            const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range + 3.0 && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
             if (!wouldDive) { b.x = nextX; b.z = nextZ; b.isMoving = true; }
           } else if (b.champId === 'aeryn' && isChampTarget && d < 7.5) {
             // Kiting : recule tout en tirant
@@ -827,7 +839,7 @@ function updateCombat(dt) {
             if (d < 4.0 && b.wpIndex < b.path.length - 1) b.wpIndex++;
             else if (d > 0.1) {
               const nextX = b.x + (dx / d) * curSpeed * dt, nextZ = b.z + (dz / d) * curSpeed * dt;
-              const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
+              const wouldDive = MapData.structures.some(st => st.alive && st.type === 'turret' && st.faction !== b.faction && Math.hypot(nextX - st.x, nextZ - st.z) <= st.range + 3.0 && !Minions.some(m => m.alive && m.faction === b.faction && Math.hypot(m.x - st.x, m.z - st.z) <= st.range));
               if (!wouldDive) { b.x = nextX; b.z = nextZ; b.mesh.rotation.y = Math.atan2(dx, dz); b.isMoving = true; }
             }
           }
@@ -865,13 +877,18 @@ function updateCombat(dt) {
       st.laser.visible = true;
       st.laser.geometry.setFromPoints([new THREE.Vector3(st.x, 7.1, st.z), new THREE.Vector3(target.x, 1.4, target.z)]);
       if (st.rangeRing) st.rangeRing.material.opacity = target.isPlayer ? 0.65 : (st.faction === 'solis' ? 0.14 : 0.25);
+      if (st.lastTarget !== target) { st.lastTarget = target; st.consecutiveHits = 0; }
       st.fireCd = Math.max(0, st.fireCd - dt);
       if (st.fireCd <= 0) {
-        st.fireCd = 1.1;
+        st.fireCd = 1.05;
+        const isChamp = target.isPlayer || target.isBot;
+        const turretDmg = isChamp ? Math.round(165 * (1 + Math.min(4, st.consecutiveHits) * 0.35)) : 120;
+        if (isChamp) st.consecutiveHits++;
         const dx = target.x - st.x, dz = target.z - st.z, d = Math.hypot(dx, dz) || 1;
-        spawnProjectile(scene, { x: st.x, y: 7.0, z: st.z, vx: (dx / d) * 30, vz: (dz / d) * 30, faction: st.faction, dmg: 95, color: st.faction === 'solis' ? 0x38bdf8 : 0xf43f5e, radius: 0.55, life: 0.7 });
+        spawnProjectile(scene, { x: st.x, y: 7.0, z: st.z, vx: (dx / d) * 32, vz: (dz / d) * 32, faction: st.faction, dmg: turretDmg, dmgType: 'physical', color: st.faction === 'solis' ? 0x38bdf8 : 0xf43f5e, radius: 0.6, life: 0.7 });
       }
     } else {
+      st.lastTarget = null; st.consecutiveHits = 0;
       st.laser.visible = false;
       if (st.rangeRing) st.rangeRing.material.opacity = st.faction === 'solis' ? 0.14 : 0.25;
     }
@@ -962,12 +979,12 @@ function animate(now) {
   if (gameStarted) {
     matchSeconds += dt;
     timerEl.textContent = `${String(Math.floor(matchSeconds / 60)).padStart(2, '0')}:${String(Math.floor(matchSeconds % 60)).padStart(2, '0')}`;
-    if (!shieldsDropped && matchSeconds >= 180) {
+    if (!shieldsDropped && matchSeconds >= 300) {
       shieldsDropped = true;
       for (const st of MapData.structures) {
-        if (st.hasShield) { st.hasShield = false; if (st.shieldMesh) st.shieldMesh.visible = false; }
+        if (st.shieldHp > 0) { st.shieldHp = 0; if (st.shieldMesh) st.shieldMesh.visible = false; }
       }
-      announceBanner('🛡️ BOUCLIERS DES TOURELLES DÉSACTIVÉS', 'Les tourelles T1 subissent désormais 100% des dégâts !');
+      announceBanner('🛡️ BOUCLIERS DES TOURELLES EXPIRÉS (5:00)', 'Les tourelles T1 subissent désormais 100% des dégâts !');
     }
 
     // Gestion du Respawn si le joueur est mort
