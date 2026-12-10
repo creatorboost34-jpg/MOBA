@@ -504,7 +504,7 @@ function applyDamageToEntity(target, rawDmg, attackerFaction, owner = null, isCr
       }
       if (target.shieldHp <= 0 && target.shieldMesh) {
         target.shieldMesh.visible = false;
-        if (owner && owner.isPlayer) announceBanner('🪙 BOUCLIER DE TOURELLE BRISÉ !', 'Bonus d\'or récupéré !');
+        if (owner && owner.isPlayer) announceBanner('🪙 BOUCLIER DE TOURELLE BRISÉ !', "Bonus d'or récupéré !");
       }
     }
   }
