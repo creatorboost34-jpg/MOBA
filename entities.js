@@ -199,7 +199,7 @@ function spawnProjectile(scene, opts) {
   scene.add(g);
   Projectiles.push({
     x: opts.x, y: opts.y || 1.5, z: opts.z, vx: opts.vx, vz: opts.vz,
-    faction: opts.faction, owner: opts.owner || null, dmg: opts.dmg,
+    faction: opts.faction, owner: opts.owner || null, dmg: opts.dmg, dmgType: opts.dmgType || 'physical',
     isCrit: !!opts.isCrit, pierce: !!opts.pierce, color: opts.color || 0x38bdf8,
     hitIds: new Set(), life: opts.life || 1.2, radius: opts.radius || 0.85, mesh: g
   });

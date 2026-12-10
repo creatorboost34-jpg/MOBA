@@ -65,20 +65,20 @@ const MapData = {
 
 function initStructuresData() {
   const s = [];
-  s.push({ id: 'nexus_solis', name: 'Noyau Solis', type: 'nexus', faction: 'solis', x: -64, z: 64, r: 4.0, range: 0, hp: 3500, maxHp: 3500, alive: true, fireCd: 0, currentTarget: null });
-  s.push({ id: 'nexus_abyss', name: 'Noyau Abîme', type: 'nexus', faction: 'abyss', x: 64, z: -64, r: 4.0, range: 0, hp: 3500, maxHp: 3500, alive: true, fireCd: 0, currentTarget: null });
+  s.push({ id: 'nexus_solis', name: 'Noyau Solis', type: 'nexus', faction: 'solis', x: -64, z: 64, r: 4.0, range: 0, hp: 5500, maxHp: 5500, physDef: 45, magicDef: 45, alive: true, fireCd: 0, hasShield: false });
+  s.push({ id: 'nexus_abyss', name: 'Noyau Abîme', type: 'nexus', faction: 'abyss', x: 64, z: -64, r: 4.0, range: 0, hp: 5500, maxHp: 5500, physDef: 45, magicDef: 45, alive: true, fireCd: 0, hasShield: false });
 
   const solisTurrets = [
-    // Top (Crête d'Acier)
-    { x: -66, z: 32 }, { x: -66, z: 0 }, { x: -66, z: -32 },
-    // Mid (Artère d'Éther)
-    { x: -42, z: 42 }, { x: -26, z: 26 }, { x: -12, z: 12 },
-    // Bot (Jardins Engloutis)
-    { x: -32, z: 66 }, { x: 0, z: 66 }, { x: 32, z: 66 }
+    // Top (Crête d'Acier) : T3, T2, T1 (outer)
+    { x: -66, z: 32, outer: false }, { x: -66, z: 0, outer: false }, { x: -66, z: -32, outer: true },
+    // Mid (Artère d'Éther) : T3, T2, T1 (outer)
+    { x: -42, z: 42, outer: false }, { x: -26, z: 26, outer: false }, { x: -12, z: 12, outer: true },
+    // Bot (Jardins Engloutis) : T3, T2, T1 (outer)
+    { x: -32, z: 66, outer: false }, { x: 0, z: 66, outer: false }, { x: 32, z: 66, outer: true }
   ];
   solisTurrets.forEach((t, i) => {
-    s.push({ id: `t_solis_${i}`, name: 'Tourelle', type: 'turret', faction: 'solis', x: t.x, z: t.z, r: 2.0, range: 13.0, hp: 1500, maxHp: 1500, alive: true, fireCd: 0, currentTarget: null });
-    s.push({ id: `t_abyss_${i}`, name: 'Tourelle', type: 'turret', faction: 'abyss', x: -t.x, z: -t.z, r: 2.0, range: 13.0, hp: 1500, maxHp: 1500, alive: true, fireCd: 0, currentTarget: null });
+    s.push({ id: `t_solis_${i}`, name: t.outer ? 'Tourelle T1 (Bouclier)' : 'Tourelle', type: 'turret', faction: 'solis', x: t.x, z: t.z, r: 2.0, range: 13.0, hp: 2800, maxHp: 2800, physDef: 35, magicDef: 35, alive: true, fireCd: 0, hasShield: t.outer });
+    s.push({ id: `t_abyss_${i}`, name: t.outer ? 'Tourelle T1 (Bouclier)' : 'Tourelle', type: 'turret', faction: 'abyss', x: -t.x, z: -t.z, r: 2.0, range: 13.0, hp: 2800, maxHp: 2800, physDef: 35, magicDef: 35, alive: true, fireCd: 0, hasShield: t.outer });
   });
   MapData.structures = s;
 }
@@ -282,6 +282,17 @@ function build3DArena(scene) {
       laser.visible = false;
       scene.add(laser);
       st.laser = laser;
+
+      // Bouclier d'Éther (dôme doré/cyan sur les tourelles T1 pendant 3 min)
+      if (st.hasShield) {
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(3.4, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+          new THREE.MeshBasicMaterial({ color: 0xf5c542, transparent: true, opacity: 0.24, wireframe: true })
+        );
+        dome.position.y = 0.2;
+        stGroup.add(dome);
+        st.shieldMesh = dome;
+      }
     }
 
     stGroup.position.set(st.x, 0, st.z);

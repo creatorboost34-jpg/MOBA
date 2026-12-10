@@ -5,46 +5,63 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>FRACTURE — Arène de Convergence (V7)</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <title>FRACTURE — Arène de Convergence (V9)</title>
+  <link rel="stylesheet" href="style.css?v=9" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
   <div id="canvas-container"></div>
   <div id="healthbars-layer"></div>
   <div id="floating-layer"></div>
-  <div id="banner-announce" class="hidden"></div>
+
+  <!-- Bannière d'annonce épique -->
+  <div id="banner-announce" class="hidden">
+    <div class="banner-title" id="banner-title">PREMIER SANG !</div>
+    <div class="banner-sub" id="banner-sub">Aeryn a éliminé Nyx</div>
+  </div>
+
+  <!-- Kill Feed -->
+  <div id="kill-feed"></div>
+
+  <!-- Écran de Mort / Respawn -->
+  <div id="respawn-overlay" class="hidden">
+    <div class="respawn-box">
+      <div class="respawn-title">VOUS ÊTES ÉLIMINÉ</div>
+      <div class="respawn-timer" id="respawn-timer">6</div>
+      <div class="respawn-sub">Réapparition au Bastion de Solis...</div>
+    </div>
+  </div>
 
   <!-- ÉCRAN DE SÉLECTION DE CHAMPION (DRAFT) -->
   <div id="start-overlay">
     <div class="draft-card">
       <div class="start-logo">FRACTURE</div>
-      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5 • V7</div>
+      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5 • V9</div>
 
       <div class="champ-select-grid" id="champ-select-grid">
         <div class="champ-card selected" data-champ="aeryn">
-          <div class="champ-badge archer">TIREUR</div>
+          <div class="champ-badge archer">TIREUR • PHYS</div>
           <div class="champ-avatar" style="background: radial-gradient(circle, #38bdf8, #0c4a6e);">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M19 5L5 19M19 5h-6M19 5v6M4 12a8 8 0 0 1 8-8"/></svg>
           </div>
           <div class="champ-title">AERYN</div>
-          <div class="champ-skills-preview">Tir Perçant • Pluie • Salve</div>
+          <div class="champ-skills-preview">Perçant (Phys) • Pluie (Mag) • Salve (Réel)</div>
         </div>
         <div class="champ-card" data-champ="vaelen">
-          <div class="champ-badge tank">TANK</div>
+          <div class="champ-badge tank">TANK • DÉF</div>
           <div class="champ-avatar" style="background: radial-gradient(circle, #f59e0b, #78350f);">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/></svg>
           </div>
           <div class="champ-title">VAELEN</div>
-          <div class="champ-skills-preview">Charge • Onde Solaire • Bastion</div>
+          <div class="champ-skills-preview">Charge (Stun) • Solaire (Mag) • Bastion</div>
         </div>
         <div class="champ-card" data-champ="nyx">
-          <div class="champ-badge assassin">ASSASSIN</div>
+          <div class="champ-badge assassin">ASSASSIN • BURST</div>
           <div class="champ-avatar" style="background: radial-gradient(circle, #e879f9, #581c87);">
             <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4"/></svg>
           </div>
           <div class="champ-title">NYX</div>
-          <div class="champ-skills-preview">Brèche • Lames • Exécution</div>
+          <div class="champ-skills-preview">Brèche (Mag) • Lames (Phys) • Exécution (Réel)</div>
         </div>
       </div>
 
@@ -130,6 +147,8 @@
   <!-- HUD TOP-RIGHT -->
   <div class="hud-topright">
     <div class="status-pill" id="status-pill">Aeryn • 0/0</div>
+    <button class="mini-btn ping-btn" id="btn-ping-atk" title="Ping : Attaquer !">⚔️</button>
+    <button class="mini-btn ping-btn" id="btn-ping-ret" title="Ping : Repli !">🛡️</button>
     <button class="mini-btn" id="btn-sound" title="Son">🔊</button>
     <button class="mini-btn" id="btn-fullscreen" title="Plein écran">⛶</button>
     <button class="mini-btn" id="btn-cam-reset" title="Recentrer caméra">🎯</button>
@@ -138,26 +157,29 @@
   <!-- BARRES DU CHAMPION -->
   <div class="hero-bars">
     <div class="hero-name">
-      <span><strong id="hero-name-hud">AERYN</strong> <small id="hero-stats-mini">AD 68</small></span>
+      <span><strong id="hero-name-hud">AERYN</strong> <small id="hero-stats-mini">AD 68 • DEF 18</small></span>
       <span class="hero-lvl" id="hero-lvl">Niv. 1</span>
     </div>
     <div class="bar-track hp-track">
       <div class="bar-fill hp-fill" id="hp-fill"></div>
       <span class="bar-text" id="hp-text">620 / 620</span>
     </div>
-    <div class="bar-track mp-track"><div class="bar-fill mp-fill" id="mp-fill"></div></div>
+    <div class="bar-track mp-track">
+      <div class="bar-fill mp-fill" id="mp-fill"></div>
+      <span class="bar-text mp-text" id="mp-text">400 / 400</span>
+    </div>
     <div class="bar-track xp-track"><div class="bar-fill xp-fill" id="xp-fill"></div></div>
   </div>
 
-  <!-- HUD BOTTOM-LEFT : Joystick virtuel MLBB -->
-  <div id="joystick-zone">
-    <div id="joystick-base">
+  <!-- JOYSTICK FLOTTANT -->
+  <div id="joystick-touch-area">
+    <div id="joystick-base" class="idle">
       <div class="joy-ring"></div>
       <div id="joystick-knob"></div>
     </div>
   </div>
 
-  <!-- HUD BOTTOM-CENTER : Rappel, Soin, Saut -->
+  <!-- UTILITAIRES -->
   <div class="hud-utilities">
     <button class="util-btn" id="btn-recall">
       <span class="svg-icon">
@@ -182,35 +204,40 @@
     </button>
   </div>
 
-  <!-- ZONE D'ANNULATION DE SORT -->
+  <!-- ZONE ANNULER & AIM PAD -->
   <div id="cancel-skill-zone" class="hidden">
     <span class="cancel-x">✕</span>
     <span class="cancel-txt">Annuler</span>
   </div>
-
-  <!-- MINI-JOYSTICK DE VISÉE SUR LE SORT ACTIF -->
   <div id="skill-aim-pad" class="hidden">
     <div id="skill-aim-knob"></div>
   </div>
 
-  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences en arc -->
+  <!-- BOUTONS SORTS + AMÉLIORATION (+) -->
   <div class="hud-skills">
+    <button class="upgrade-btn up-s1 hidden" id="btn-up-s1">+</button>
+    <button class="upgrade-btn up-s2 hidden" id="btn-up-s2">+</button>
+    <button class="upgrade-btn up-s3 hidden" id="btn-up-s3">+</button>
+
     <button class="skill-btn s1" id="btn-s1">
       <span class="svg-icon" id="icon-s1"></span>
       <span class="skill-name-tag" id="tag-s1">PERÇANT</span>
-      <span class="key-hint">1</span>
+      <div class="skill-pips" id="pips-s1"><span class="pip on"></span><span class="pip"></span><span class="pip"></span></div>
+      <span class="mana-cost" id="mana-s1">40</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="skill-btn s2" id="btn-s2">
       <span class="svg-icon" id="icon-s2"></span>
       <span class="skill-name-tag" id="tag-s2">PLUIE</span>
-      <span class="key-hint">2</span>
+      <div class="skill-pips" id="pips-s2"><span class="pip on"></span><span class="pip"></span><span class="pip"></span></div>
+      <span class="mana-cost" id="mana-s2">55</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="skill-btn s3 ulti" id="btn-s3">
       <span class="svg-icon" id="icon-s3"></span>
       <span class="skill-name-tag" id="tag-s3">SALVE</span>
-      <span class="key-hint">R</span>
+      <div class="skill-pips" id="pips-s3"><span class="pip on"></span><span class="pip"></span><span class="pip"></span></div>
+      <span class="mana-cost" id="mana-s3">90</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="attack-btn" id="btn-attack">
@@ -218,13 +245,13 @@
     </button>
   </div>
 
-  <!-- Scripts modulaires avec cache-busting ?v=7 -->
-  <script src="audio.js?v=7"></script>
-  <script src="champions.js?v=7"></script>
-  <script src="shop.js?v=7"></script>
-  <script src="map.js?v=7"></script>
-  <script src="controls.js?v=7"></script>
-  <script src="entities.js?v=7"></script>
-  <script src="main.js?v=7"></script>
+  <!-- Scripts modulaires avec cache-busting ?v=9 -->
+  <script src="audio.js?v=9"></script>
+  <script src="champions.js?v=9"></script>
+  <script src="shop.js?v=9"></script>
+  <script src="map.js?v=9"></script>
+  <script src="controls.js?v=9"></script>
+  <script src="entities.js?v=9"></script>
+  <script src="main.js?v=9"></script>
 </body>
 </html>
