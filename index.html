@@ -5,49 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>FRACTURE — Arène de Convergence (5v5 V4)</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>FRACTURE — Arène de Convergence (V6)</title>
+  <link rel="stylesheet" href="style.css?v=6" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-  <!-- Rendu 3D WebGL -->
   <div id="canvas-container"></div>
-
-  <!-- Calques UI 3D projetés -->
   <div id="healthbars-layer"></div>
   <div id="floating-layer"></div>
-
-  <!-- Bannière d'annonce (Premier Sang, Double Kill, Tourelle...) -->
   <div id="banner-announce" class="hidden"></div>
 
-  <!-- ÉCRAN DE SÉLECTION DE CHAMPION (DRAFT MLBB) -->
+  <!-- ÉCRAN DE SÉLECTION DE CHAMPION (DRAFT) -->
   <div id="start-overlay">
     <div class="draft-card">
       <div class="start-logo">FRACTURE</div>
-      <div class="start-sub">ARÈNE DE CONVERGENCE • MATCH 5v5</div>
+      <div class="start-sub">ARÈNE DE CONVERGENCE • 5v5 • V6</div>
 
       <div class="champ-select-grid" id="champ-select-grid">
         <div class="champ-card selected" data-champ="aeryn">
-          <div class="champ-icon">🏹</div>
+          <div class="champ-badge archer">TIREUR</div>
+          <div class="champ-avatar" style="background: radial-gradient(circle, #38bdf8, #0c4a6e);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M19 5L5 19M19 5h-6M19 5v6M4 12a8 8 0 0 1 8-8"/></svg>
+          </div>
           <div class="champ-title">AERYN</div>
-          <div class="champ-role">Tireur • Distance</div>
           <div class="champ-skills-preview">Tir Perçant • Pluie • Salve</div>
         </div>
         <div class="champ-card" data-champ="vaelen">
-          <div class="champ-icon">🛡️</div>
+          <div class="champ-badge tank">TANK</div>
+          <div class="champ-avatar" style="background: radial-gradient(circle, #f59e0b, #78350f);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4z"/></svg>
+          </div>
           <div class="champ-title">VAELEN</div>
-          <div class="champ-role">Tank • Mêlée</div>
           <div class="champ-skills-preview">Charge • Onde Solaire • Bastion</div>
         </div>
         <div class="champ-card" data-champ="nyx">
-          <div class="champ-icon">🗡️</div>
+          <div class="champ-badge assassin">ASSASSIN</div>
+          <div class="champ-avatar" style="background: radial-gradient(circle, #e879f9, #581c87);">
+            <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4"/></svg>
+          </div>
           <div class="champ-title">NYX</div>
-          <div class="champ-role">Assassin • Burst</div>
           <div class="champ-skills-preview">Brèche • Lames • Exécution</div>
         </div>
       </div>
 
-      <button id="btn-play-fullscreen" class="play-btn">▶ LANCER LE 5v5 EN PLEIN ÉCRAN</button>
+      <button id="btn-play-fullscreen" class="play-btn">▶ JOUER EN PLEIN ÉCRAN (5v5)</button>
     </div>
   </div>
 
@@ -60,11 +61,11 @@
     </div>
   </div>
 
-  <!-- MODALE TABLEAU DES SCORES 5v5 (KDA) -->
+  <!-- MODALE KDA 5v5 -->
   <div id="kda-modal" class="hidden">
     <div class="shop-window">
       <div class="shop-header">
-        <h3>📊 TABLEAU DES SCORES 5v5</h3>
+        <h3>TABLEAU DES SCORES 5v5</h3>
         <button class="shop-close" id="btn-kda-close">✕</button>
       </div>
       <div class="kda-columns">
@@ -80,13 +81,13 @@
     </div>
   </div>
 
-  <!-- MODALE BOUTIQUE D'OBJETS (Style MLBB) -->
+  <!-- MODALE BOUTIQUE -->
   <div id="shop-modal" class="hidden">
     <div class="shop-window">
       <div class="shop-header">
         <div>
-          <h3>⚔️ ARSENAL D'ÉTHER</h3>
-          <span class="shop-gold" id="shop-gold-display">🪙 0 Or</span>
+          <h3>ARSENAL D'ÉTHER</h3>
+          <span class="shop-gold" id="shop-gold-display">0 Or</span>
         </div>
         <button class="shop-close" id="btn-shop-close">✕</button>
       </div>
@@ -98,7 +99,7 @@
     </div>
   </div>
 
-  <!-- HUD TOP-LEFT : Minimap + Boutique / Achat rapide -->
+  <!-- HUD TOP-LEFT : Minimap + Boutique -->
   <div class="hud-topleft">
     <div class="hud-minimap">
       <canvas id="minimap" width="160" height="160"></canvas>
@@ -119,22 +120,22 @@
     </div>
   </div>
 
-  <!-- HUD TOP-CENTER : Score 5v5 & Chrono (Cliquable pour ouvrir le KDA) -->
-  <div class="hud-scoreboard" id="btn-kda-open" title="Afficher le tableau des scores 5v5">
+  <!-- HUD TOP-CENTER : Scoreboard -->
+  <div class="hud-scoreboard" id="btn-kda-open">
     <div class="team-score solis" id="score-solis">0</div>
     <div class="match-timer" id="match-timer">00:00</div>
     <div class="team-score abyss" id="score-abyss">0</div>
   </div>
 
-  <!-- HUD TOP-RIGHT : Statut, Son, Plein écran, Caméra -->
+  <!-- HUD TOP-RIGHT -->
   <div class="hud-topright">
-    <div class="status-pill" id="status-pill">🏹 Aeryn • 0/0</div>
+    <div class="status-pill" id="status-pill">Aeryn • 0/0</div>
     <button class="mini-btn" id="btn-sound" title="Son">🔊</button>
     <button class="mini-btn" id="btn-fullscreen" title="Plein écran">⛶</button>
     <button class="mini-btn" id="btn-cam-reset" title="Recentrer caméra">🎯</button>
   </div>
 
-  <!-- Barre de vie / Mana / XP du champion -->
+  <!-- BARRES DU CHAMPION -->
   <div class="hero-bars">
     <div class="hero-name">
       <span><strong id="hero-name-hud">AERYN</strong> <small id="hero-stats-mini">AD 68</small></span>
@@ -144,17 +145,14 @@
       <div class="bar-fill hp-fill" id="hp-fill"></div>
       <span class="bar-text" id="hp-text">620 / 620</span>
     </div>
-    <div class="bar-track mp-track">
-      <div class="bar-fill mp-fill" id="mp-fill"></div>
-    </div>
-    <div class="bar-track xp-track">
-      <div class="bar-fill xp-fill" id="xp-fill"></div>
-    </div>
+    <div class="bar-track mp-track"><div class="bar-fill mp-fill" id="mp-fill"></div></div>
+    <div class="bar-track xp-track"><div class="bar-fill xp-fill" id="xp-fill"></div></div>
   </div>
 
-  <!-- HUD BOTTOM-LEFT : Joystick virtuel -->
+  <!-- HUD BOTTOM-LEFT : Joystick virtuel MLBB -->
   <div id="joystick-zone">
     <div id="joystick-base">
+      <div class="joy-ring"></div>
       <div id="joystick-knob"></div>
     </div>
   </div>
@@ -162,51 +160,71 @@
   <!-- HUD BOTTOM-CENTER : Rappel, Soin, Saut -->
   <div class="hud-utilities">
     <button class="util-btn" id="btn-recall">
-      <span class="icon">🌀</span>
+      <span class="svg-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/></svg>
+      </span>
       <span class="label">Rappel</span>
       <div class="cd-overlay"></div>
     </button>
-    <button class="util-btn" id="btn-regen">
-      <span class="icon">💚</span>
+    <button class="util-btn heal-btn" id="btn-regen">
+      <span class="svg-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>
+      </span>
       <span class="label">Soin</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="util-btn spell-btn" id="btn-flicker">
-      <span class="icon">⚡</span>
+      <span class="svg-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+      </span>
       <span class="label">Saut</span>
       <div class="cd-overlay"></div>
     </button>
   </div>
 
-  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences en arc -->
+  <!-- ZONE D'ANNULATION DE SORT (Style MLBB : apparaît quand tu maintiens un sort) -->
+  <div id="cancel-skill-zone" class="hidden">
+    <span class="cancel-x">✕</span>
+    <span class="cancel-txt">Annuler</span>
+  </div>
+
+  <!-- MINI-JOYSTICK DE VISÉE SUR LE SORT ACTIF -->
+  <div id="skill-aim-pad" class="hidden">
+    <div id="skill-aim-knob"></div>
+  </div>
+
+  <!-- HUD BOTTOM-RIGHT : Attaque de base + 3 Compétences en arc (Style MLBB) -->
   <div class="hud-skills">
     <button class="skill-btn s1" id="btn-s1">
-      <span class="icon" id="icon-s1">🏹</span>
+      <span class="svg-icon" id="icon-s1"></span>
+      <span class="skill-name-tag" id="tag-s1">PERÇANT</span>
       <span class="key-hint">1</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="skill-btn s2" id="btn-s2">
-      <span class="icon" id="icon-s2">🌧️</span>
+      <span class="svg-icon" id="icon-s2"></span>
+      <span class="skill-name-tag" id="tag-s2">PLUIE</span>
       <span class="key-hint">2</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="skill-btn s3 ulti" id="btn-s3">
-      <span class="icon" id="icon-s3">☄️</span>
+      <span class="svg-icon" id="icon-s3"></span>
+      <span class="skill-name-tag" id="tag-s3">SALVE</span>
       <span class="key-hint">R</span>
       <div class="cd-overlay"></div>
     </button>
     <button class="attack-btn" id="btn-attack">
-      <span class="icon" id="icon-atk">🎯</span>
+      <span class="svg-icon" id="icon-atk"></span>
     </button>
   </div>
 
-  <!-- Scripts modulaires -->
-  <script src="audio.js"></script>
-  <script src="champions.js"></script>
-  <script src="shop.js"></script>
-  <script src="map.js"></script>
-  <script src="controls.js"></script>
-  <script src="entities.js"></script>
-  <script src="main.js"></script>
+  <!-- Scripts modulaires avec cache-busting ?v=6 -->
+  <script src="audio.js?v=6"></script>
+  <script src="champions.js?v=6"></script>
+  <script src="shop.js?v=6"></script>
+  <script src="map.js?v=6"></script>
+  <script src="controls.js?v=6"></script>
+  <script src="entities.js?v=6"></script>
+  <script src="main.js?v=6"></script>
 </body>
 </html>
