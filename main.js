@@ -94,17 +94,29 @@ const hero = {
   lifesteal: 0, critChance: 0.12,
   hp: 640, maxHp: 640, mp: 400, maxMp: 400, physDef: 18, magicDef: 15,
   lvl: 1, xp: 0, xpNext: 100, gold: 0,
-  skillPoints: 0, skillLvls: { s1: 1, s2: 1, s3: 1 },
+  skillPoints: 1, skillLvls: { s1: 0, s2: 0, s3: 0 },
   kills: 0, deaths: 0, streak: 0, multiKill: 0, multiKillTimer: 0,
   items: [], inBrush: false, recallTimer: 0, alive: true, respawnTimer: 0,
   lockedTarget: null,
   hpUI: createHPBarElement('hero-bar', 'fill-ally', 'Aeryn')
 };
 
+function canUpgradeSkill(k) {
+  if (hero.skillPoints <= 0) return false;
+  if (k === 's3') {
+    const maxUlti = hero.lvl >= 12 ? 3 : (hero.lvl >= 8 ? 2 : (hero.lvl >= 4 ? 1 : 0));
+    return hero.skillLvls.s3 < maxUlti;
+  }
+  const maxBasic = Math.min(3, Math.ceil(hero.lvl / 2));
+  return hero.skillLvls[k] < maxBasic;
+}
+
 function updateSkillUpgradeUI() {
   for (const k of ['s1', 's2', 's3']) {
     const btn = document.getElementById(`btn-up-${k}`);
-    if (btn) btn.classList.toggle('hidden', hero.skillPoints <= 0 || hero.skillLvls[k] >= 3);
+    if (btn) btn.classList.toggle('hidden', !canUpgradeSkill(k));
+    const skillBtn = document.getElementById(`btn-${k}`);
+    if (skillBtn) skillBtn.classList.toggle('locked', hero.skillLvls[k] <= 0);
     const pips = document.querySelectorAll(`#pips-${k} .pip`);
     pips.forEach((p, idx) => p.classList.toggle('on', idx < hero.skillLvls[k]));
   }
@@ -209,6 +221,24 @@ function spawnRingVFX(x, z, maxRadius, color, duration) {
 // ============================================================================
 // CIBLAGE INTELLIGENT & CONTRÔLE DE FOULE (STUN / SLOW)
 // ============================================================================
+// ============================================================================
+// INVULNÉRABILITÉ DES TOURELLES (T1 -> T2 -> T3 -> NOYAU) & BACKDOOR
+// ============================================================================
+function isStructureVulnerable(st) {
+  if (!st || !st.alive) return false;
+  if (st.type === 'nexus') {
+    // Le Noyau n'est vulnérable que si au moins UNE tourelle T3 de cette faction est détruite
+    return MapData.structures.some(t => t.type === 'turret' && t.faction === st.faction && t.tier === 3 && !t.alive);
+  }
+  if (st.type === 'turret') {
+    if (st.tier === 1) return true;
+    // T2 requiert T1 détruite sur la même voie ; T3 requiert T2 détruite sur la même voie
+    const prev = MapData.structures.find(t => t.type === 'turret' && t.faction === st.faction && t.lane === st.lane && t.tier === st.tier - 1);
+    return !prev || !prev.alive;
+  }
+  return true;
+}
+
 function findSmartTarget(fromX, fromZ, faction, maxRange) {
   let bestChamp = null, bestScore = Infinity;
   if (faction === 'abyss' && hero.alive && !hero.inBrush) {
@@ -231,7 +261,7 @@ function findSmartTarget(fromX, fromZ, faction, maxRange) {
     for (const j of JungleMobs) if (j.alive) { const d = Math.hypot(j.x - fromX, j.z - fromZ); if (d < bestDist) { bestDist = d; best = j; } }
     if (best) return best;
   }
-  for (const st of MapData.structures) if (st.alive && st.faction !== faction) { const d = Math.hypot(st.x - fromX, st.z - fromZ); if (d < bestDist + st.r) { bestDist = d; best = st; } }
+  for (const st of MapData.structures) if (st.alive && st.faction !== faction && isStructureVulnerable(st)) { const d = Math.hypot(st.x - fromX, st.z - fromZ); if (d < bestDist + st.r) { bestDist = d; best = st; } }
   return best;
 }
 
@@ -317,7 +347,7 @@ function performBasicAttack() {
 initControls({
   onAttack: performBasicAttack,
   onUpgrade: key => {
-    if (hero.skillPoints > 0 && hero.skillLvls[key] < 3) {
+    if (canUpgradeSkill(key)) {
       hero.skillPoints--;
       hero.skillLvls[key]++;
       SoundFX.upgrade();
@@ -331,7 +361,7 @@ initControls({
     announceBanner(type === 'atk' ? '⚔️ ATTAQUEZ !' : '🛡️ REPLI STRATÉGIQUE !', `${hero.name} signale sa position`);
   },
   onSkill1: customAim => {
-    if (!gameStarted || !hero.alive || cooldowns.s1 > 0 || hero.mp < MANA_COSTS.s1) return;
+    if (!gameStarted || !hero.alive || hero.skillLvls.s1 <= 0 || cooldowns.s1 > 0 || hero.mp < MANA_COSTS.s1) return;
     hero.mp -= MANA_COSTS.s1; hero.recallTimer = 0; hero.atkAnim = 0.35;
     const cfg = CHAMPIONS[hero.champId], aim = getAimDirection(cfg.skillRanges.s1, customAim);
     const mult = 1 + (hero.skillLvls.s1 - 1) * 0.28;
@@ -353,7 +383,7 @@ initControls({
     triggerCooldown('s1', cfg.cds.s1, 'btn-s1');
   },
   onSkill2: customAim => {
-    if (!gameStarted || !hero.alive || cooldowns.s2 > 0 || hero.mp < MANA_COSTS.s2) return;
+    if (!gameStarted || !hero.alive || hero.skillLvls.s2 <= 0 || cooldowns.s2 > 0 || hero.mp < MANA_COSTS.s2) return;
     hero.mp -= MANA_COSTS.s2; hero.recallTimer = 0; hero.atkAnim = 0.35;
     const cfg = CHAMPIONS[hero.champId], mult = 1 + (hero.skillLvls.s2 - 1) * 0.28;
     SoundFX.skill2();
@@ -376,7 +406,7 @@ initControls({
     triggerCooldown('s2', cfg.cds.s2, 'btn-s2');
   },
   onSkill3: customAim => {
-    if (!gameStarted || !hero.alive || cooldowns.s3 > 0 || hero.mp < MANA_COSTS.s3) return;
+    if (!gameStarted || !hero.alive || hero.skillLvls.s3 <= 0 || cooldowns.s3 > 0 || hero.mp < MANA_COSTS.s3) return;
     hero.mp -= MANA_COSTS.s3; hero.recallTimer = 0; hero.atkAnim = 0.45; camShake = 0.32;
     const cfg = CHAMPIONS[hero.champId], aim = getAimDirection(cfg.skillRanges.s3, customAim);
     const mult = 1 + (hero.skillLvls.s3 - 1) * 0.32;
@@ -448,10 +478,22 @@ function applyDamageToEntity(target, rawDmg, attackerFaction, owner = null, isCr
     const def = target.magicDef !== undefined ? target.magicDef : (target.champId ? CHAMPIONS[target.champId].magicDef : 15);
     finalDmg = rawDmg * (120 / (120 + def));
   }
-  // Bouclier d'Éther sur les tourelles T1 pendant les 3 premières minutes (-45% dégâts + bonus Or)
-  if (target.type === 'turret' && target.hasShield) {
-    finalDmg *= 0.55;
-    if (owner && owner.isPlayer) grantReward(6, 0);
+  // Ordre strict des tourelles : invulnérable si la tour devant est encore debout !
+  if (target.type === 'turret' || target.type === 'nexus') {
+    if (!isStructureVulnerable(target)) {
+      if (owner && owner.isPlayer) spawnFloatingText(target.x, 4.5, target.z, '🛡️ INVULNÉRABLE', '#94a3b8', camera);
+      return;
+    }
+    // Protection Backdoor (style MLBB) : -70% de dégâts si aucun sbire attaquant n'est dans la portée !
+    const hasMinions = Minions.some(m => m.alive && m.faction === attackerFaction && Math.hypot(m.x - target.x, m.z - target.z) <= (target.range || 13) + 2);
+    if (!hasMinions) {
+      finalDmg *= 0.30;
+    }
+    // Bouclier d'Éther sur les tourelles T1 pendant les 3 premières minutes (-45% dégâts + bonus Or)
+    if (target.type === 'turret' && target.hasShield) {
+      finalDmg *= 0.55;
+      if (owner && owner.isPlayer) grantReward(6, 0);
+    }
   }
 
   target.hp -= finalDmg;
@@ -796,7 +838,15 @@ function updateCombat(dt) {
       b.x = Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, b.x));
       b.z = Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, b.z));
       for (const w of MapData.walls) { const dx = b.x - w.x, dz = b.z - w.z, d = Math.hypot(dx, dz), minD = w.r + b.r; if (d < minD && d > 0.001) { b.x = w.x + (dx / d) * minD; b.z = w.z + (dz / d) * minD; } }
-      for (const st of MapData.structures) { if (!st.alive) continue; const dx = b.x - st.x, dz = b.z - st.z, d = Math.hypot(dx, dz), minD = st.r + b.r; if (d < minD && d > 0.001) { b.x = st.x + (dx / d) * minD; b.z = st.z + (dz / d) * minD; } }
+      for (const st of MapData.structures) {
+        if (!st.alive) continue;
+        const dx = b.x - st.x, dz = b.z - st.z, d = Math.hypot(dx, dz), minD = st.r + b.r;
+        if (d < minD && d > 0.001) {
+          // Décalage latéral pour contourner proprement les tourelles sans jamais rester bloqué derrière !
+          b.x = st.x + (dx / d) * minD + (-dz / d) * 0.8;
+          b.z = st.z + (dz / d) * minD + (dx / d) * 0.8;
+        }
+      }
 
       b.mesh.position.set(b.x, 0, b.z);
       animateChampion(b.parts, b.isMoving, false, b.atkAnim, time);
@@ -975,7 +1025,7 @@ function animate(now) {
       } else { lockReticle.visible = false; lockLine.visible = false; }
 
       const cfg = CHAMPIONS[hero.champId];
-      if (isAiming && !InputState.aimCancelled) {
+      if (isAiming && !InputState.aimCancelled && hero.skillLvls[InputState.aimingSkill] > 0) {
         const aType = cfg.aimTypes[InputState.aimingSkill];
         const sRange = cfg.skillRanges[InputState.aimingSkill] || 14;
         const dx = InputState.aimMag > 0.12 ? InputState.aimDirX : Math.sin(hero.rotY);

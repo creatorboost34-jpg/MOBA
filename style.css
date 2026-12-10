@@ -340,3 +340,5 @@ html, body {
   display: none; align-items: center; justify-content: center;
 }
 .cd-overlay.active { display: flex; }
+
+.skill-btn.locked { filter: grayscale(1) brightness(0.45); border-color: #334155 !important; box-shadow: none !important; }

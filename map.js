@@ -12,28 +12,32 @@ const MapData = {
     mid: [ {x:-64,z:64}, {x:0,z:0}, {x:64,z:-64} ],
     bot: [ {x:-64,z:64}, {x:66,z:66}, {x:64,z:-64} ]
   },
-  // Obstacles denses et symétriques : murailles de base, couloirs de jungle, fosses de boss
+  // Obstacles stratégiques formant de vrais couloirs de jungle & murailles de base
   walls: [
-    // Murailles de base Solis (3 sorties : Top, Mid, Bot)
-    { x: -52, z: 36, r: 5.5 }, { x: -36, z: 52, r: 5.5 },
-    // Murailles de base Abîme
-    { x: 52, z: -36, r: 5.5 }, { x: 36, z: -52, r: 5.5 },
+    // Murailles de base Solis (ferment la base sauf les 3 voies Top, Mid, Bot)
+    { x: -55, z: 41, r: 6.0 }, { x: -49, z: 34, r: 5.5 },
+    { x: -41, z: 55, r: 6.0 }, { x: -34, z: 49, r: 5.5 },
+    // Murailles de base Abîme (symétrie)
+    { x: 55, z: -41, r: 6.0 }, { x: 49, z: -34, r: 5.5 },
+    { x: 41, z: -55, r: 6.0 }, { x: 34, z: -49, r: 5.5 },
 
-    // Jungle Nord-Ouest (Solis Top/Mid + Abîme Top)
-    { x: -46, z: 10, r: 6.8 }, { x: -34, z: 16, r: 5.5 },
-    { x: -46, z: -20, r: 6.5 }, { x: -32, z: -32, r: 6.0 },
-    { x: -16, z: -48, r: 6.8 }, { x: 10, z: -46, r: 6.2 },
-    { x: -8, z: -24, r: 5.0 },  { x: -24, z: -6, r: 5.0 },
-    // Enceinte en U du Léviathan (Nord-Ouest)
-    { x: -28, z: -20, r: 4.2 }, { x: -20, z: -28, r: 4.2 },
+    // Chaîne de falaises Nord-Ouest (sépare Top, Jungle et Mid avec des goulots d'étranglement)
+    { x: -51, z: 14, r: 7.0 }, { x: -42, z: 18, r: 6.0 }, { x: -32, z: 14, r: 5.2 },
+    { x: -51, z: -16, r: 7.2 }, { x: -44, z: -26, r: 6.5 }, { x: -35, z: -35, r: 6.8 },
+    { x: -24, z: -46, r: 6.8 }, { x: -12, z: -51, r: 6.8 }, { x: 12, z: -48, r: 6.8 },
+    // Séparation Mid / Fleuve Nord-Ouest
+    { x: -10, z: -22, r: 5.2 }, { x: -22, z: -10, r: 5.2 },
+    // Enceinte en U du Léviathan
+    { x: -30, z: -22, r: 4.6 }, { x: -22, z: -30, r: 4.6 },
 
-    // Jungle Sud-Est (Symétrie exacte)
-    { x: 46, z: -10, r: 6.8 }, { x: 34, z: -16, r: 5.5 },
-    { x: 46, z: 20, r: 6.5 },  { x: 32, z: 32, r: 6.0 },
-    { x: 16, z: 48, r: 6.8 },  { x: -10, z: 46, r: 6.2 },
-    { x: 8, z: 24, r: 5.0 },   { x: 24, z: 6, r: 5.0 },
-    // Enceinte en U du Gardien Solaire (Sud-Est)
-    { x: 28, z: 20, r: 4.2 },  { x: 20, z: 28, r: 4.2 }
+    // Chaîne de falaises Sud-Est (symétrie exacte)
+    { x: 51, z: -14, r: 7.0 }, { x: 42, z: -18, r: 6.0 }, { x: 32, z: -14, r: 5.2 },
+    { x: 51, z: 16, r: 7.2 },  { x: 44, z: 26, r: 6.5 },  { x: 35, z: 35, r: 6.8 },
+    { x: 24, z: 46, r: 6.8 },  { x: 12, z: 51, r: 6.8 },  { x: -12, z: 48, r: 6.8 },
+    // Séparation Mid / Fleuve Sud-Est
+    { x: 10, z: 22, r: 5.2 },  { x: 22, z: 10, r: 5.2 },
+    // Enceinte en U du Gardien Solaire
+    { x: 30, z: 22, r: 4.6 },  { x: 22, z: 30, r: 4.6 }
   ],
   // Brumes Sauvages (Buissons tactiques façon MLBB)
   brushes: [
@@ -69,16 +73,23 @@ function initStructuresData() {
   s.push({ id: 'nexus_abyss', name: 'Noyau Abîme', type: 'nexus', faction: 'abyss', x: 64, z: -64, r: 4.0, range: 0, hp: 5500, maxHp: 5500, physDef: 45, magicDef: 45, alive: true, fireCd: 0, hasShield: false });
 
   const solisTurrets = [
-    // Top (Crête d'Acier) : T3, T2, T1 (outer)
-    { x: -66, z: 32, outer: false }, { x: -66, z: 0, outer: false }, { x: -66, z: -32, outer: true },
-    // Mid (Artère d'Éther) : T3, T2, T1 (outer)
-    { x: -42, z: 42, outer: false }, { x: -26, z: 26, outer: false }, { x: -12, z: 12, outer: true },
-    // Bot (Jardins Engloutis) : T3, T2, T1 (outer)
-    { x: -32, z: 66, outer: false }, { x: 0, z: 66, outer: false }, { x: 32, z: 66, outer: true }
+    // Top (Crête d'Acier)
+    { x: -66, z: 32, lane: 'top', tier: 3, outer: false },
+    { x: -66, z: 0,  lane: 'top', tier: 2, outer: false },
+    { x: -66, z: -32, lane: 'top', tier: 1, outer: true },
+    // Mid (Artère d'Éther)
+    { x: -42, z: 42, lane: 'mid', tier: 3, outer: false },
+    { x: -26, z: 26, lane: 'mid', tier: 2, outer: false },
+    { x: -12, z: 12, lane: 'mid', tier: 1, outer: true },
+    // Bot (Jardins Engloutis)
+    { x: -32, z: 66, lane: 'bot', tier: 3, outer: false },
+    { x: 0,   z: 66, lane: 'bot', tier: 2, outer: false },
+    { x: 32,  z: 66, lane: 'bot', tier: 1, outer: true }
   ];
   solisTurrets.forEach((t, i) => {
-    s.push({ id: `t_solis_${i}`, name: t.outer ? 'Tourelle T1 (Bouclier)' : 'Tourelle', type: 'turret', faction: 'solis', x: t.x, z: t.z, r: 2.0, range: 13.0, hp: 2800, maxHp: 2800, physDef: 35, magicDef: 35, alive: true, fireCd: 0, hasShield: t.outer });
-    s.push({ id: `t_abyss_${i}`, name: t.outer ? 'Tourelle T1 (Bouclier)' : 'Tourelle', type: 'turret', faction: 'abyss', x: -t.x, z: -t.z, r: 2.0, range: 13.0, hp: 2800, maxHp: 2800, physDef: 35, magicDef: 35, alive: true, fireCd: 0, hasShield: t.outer });
+    const hp = t.tier === 1 ? 3000 : (t.tier === 2 ? 3400 : 3800);
+    s.push({ id: `t_solis_${i}`, name: `Tourelle T${t.tier}`, type: 'turret', lane: t.lane, tier: t.tier, faction: 'solis', x: t.x, z: t.z, r: 2.0, range: 13.5, hp, maxHp: hp, physDef: 40, magicDef: 40, alive: true, fireCd: 0, hasShield: t.outer });
+    s.push({ id: `t_abyss_${i}`, name: `Tourelle T${t.tier}`, type: 'turret', lane: t.lane, tier: t.tier, faction: 'abyss', x: -t.x, z: -t.z, r: 2.0, range: 13.5, hp, maxHp: hp, physDef: 40, magicDef: 40, alive: true, fireCd: 0, hasShield: t.outer });
   });
   MapData.structures = s;
 }
